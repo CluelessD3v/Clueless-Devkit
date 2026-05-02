@@ -1,0 +1,311 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+---
+
+## Language & Style
+
+### Strict mode
+Every module opens with `--!strict`.
+
+### `const` vs `local`
+Use `const` for any binding that will not be reassigned — services, requires, module-level constants, and functions. Use `local` only when you know the value will be mutated.
+
+### Casing
+
+| Kind | Convention |
+|------|-----------|
+| Roblox services, `require` results, Luau types | PascalCase |
+| Everything else | camelCase |
+
+### Module header
+Every module must open with this block:
+
+```lua
+--[[
+    ModuleName (Server | Client | Shared)
+    ======================================
+    Author: Clueless_Dev (1761758398)
+    Updated: DD/MM/YY
+
+    Short description.
+]]
+```
+
+### Function documentation
+Use this format on any exported function with non-obvious behaviour or parameters:
+
+```lua
+--[[
+    functionName
+    ============
+    What it does.
+
+    @param name : type -- short description
+    @return     : type -- short description
+
+    Any notes or caveats.
+
+    ```lua
+    -- example if helpful
+    ```
+]]
+```
+
+### Code style
+
+- **String interpolation** — backtick templates only, never `..`.
+- **Iteration** — generic `for _, v in t do`. Never `ipairs` or `pairs`.
+- **Guards over nesting** — early returns at the top of a function rather than nested `if` chains.
+- **Closures over metatables** — use closure constructors with the `.` operator. Never `:` methods or `__index`.
+- **Named parameters** — prefer individual named arguments over a single params table.
+- **`do` blocks** — use to scope constants and logic that belong together (e.g. one block per tag handler section). Case by case — not mandatory everywhere.
+- **Vertical alignment** — align `require` blocks and struct-like table fields when it aids readability.
+- **No return literals** — a module's return value must always be a named variable, function, or table. Never return a raw literal. Exception: `return true` is allowed for side-effect-only handlers that have no public API.
+  ```lua
+  -- bad
+  return 'hello world'
+
+  -- good
+  const greeting = 'hello world'
+  return greeting
+
+  const function doThing() end
+  return doThing
+
+  -- allowed (side-effect-only handler, no public API)
+  return true
+  ```
+
+### Patterns
+
+**Bin pattern** — a bin is a plain table that works like a Janitor: you stash cleanup work into it (connections, threads, functions, instances) during setup, then call `ConnectUtil.empty(bin)` to run all of it at once. Any `ConnectUtil` wrap variant and `StateMachine.attributeChanged` / `valueChanged` return a cleanup function, making them directly bin-compatible via `table.insert`.
+
+A bin can be owned by anything — a module, a per-player scope, a UI component. `StateMachine` is one consumer that manages a bin for you: it auto-empties `self.bin` before each state handler runs, so anything inserted during a state is torn down on the next transition without any manual cleanup call.
+
+```lua
+-- Each state handler is a named const function in its own module, returned directly.
+-- The FSM states table is just a plain table of these functions.
+
+const function inLobby(self: Types.PlayerFsm)
+    -- setup: play music, mount UI, etc.
+
+    table.insert(self.bin, function()
+        -- teardown when state exits: cancel in-flight tweens, fade music out
+    end)
+
+    -- StateMachine.attributeChanged returns a cleanup fn — insert it into self.bin
+    -- so the listener is also killed when the FSM exits this state
+    table.insert(self.bin, StateMachine.attributeChanged(GameState, 'MatchState', function(stateBin, state)
+        -- stateBin is emptied before each attribute change; put per-change cleanup here
+        table.insert(stateBin, ConnectUtil.attributeChanged(GameState, 'Timer', function(n)
+            -- react to timer tick
+        end))
+        table.insert(stateBin, function()
+            -- teardown when MatchState changes again (dismount UI, etc.)
+        end)
+    end))
+end
+
+return inLobby
+```
+
+**Tag pattern** — apply a `CollectionService` tag only *after* an instance is fully initialised. Listeners added via `ConnectUtil.tag` are guaranteed to receive a ready object.
+
+**Config → attribute flow** — static config lives in Luau code tables under `Configs/`. Whether any of it gets serialised onto instance attributes is a feature-by-feature call: if other systems need to read a value at runtime without importing the config module, stamp it as an attribute; otherwise leave it in the table. `GameState` is the exception — it is a static `Instance` in `ReplicatedStorage` that acts as a global runtime state container, written to directly (not seeded from config).
+
+---
+
+## Vendor
+
+### `ConnectUtil`
+
+The primary toolkit for connections, cleanup, and reactive listeners.
+
+**Cleanup:**
+- `clean(bin)` — disconnects/destroys/calls everything in the table, preserves nested tables.
+- `empty(bin)` — same as `clean` but also calls `table.clear`.
+- `nest(bin, key?)` / `extend(bin)` — create a scoped sub-table inside a bin.
+
+**Listeners** — all fire the callback immediately with the current value unless `skip = true`:
+- `attributeChanged(instance, attribute, callback, skip?)` → connection
+- `propertyChanged(instance, property, callback, skip?)` → connection
+- `valueChanged(valueObject, callback, skip?)` → connection
+- `observableChanged(observable, callback, skip?)` → connection
+- `anyAttributeChanged(instance, callback, skip?)` → connection
+
+**Wrap variants** — same as above but pass a fresh `bin` table into the callback and empty it automatically on each change. Return a cleanup function instead of a connection:
+- `wrapAttributeChanged(instance, attribute, callback)`
+- `wrapValueChanged(valueObject, callback)`
+- `wrapObservableChanged(observable, callback)`
+
+**Event helpers** (all fire the callback immediately for existing state):
+- `tag(tag, added?, removed?)` — react to a CollectionService tag globally.
+- `tagInstance(instance, tag, added?, removed?, skip?)` — react to a tag on a specific instance.
+- `player(added?, removing?)`
+- `character(player, added?, removing?)`
+- `appearance(player, added?, removing?)` — fires after appearance has loaded.
+- `humanoid(character, added?, removing?)`
+- `child(parent, added?, removed?)`
+- `descendant(ancestor, added?, removed?)`
+
+**Physics/input helpers:**
+- `playerTouched(part, callback)` / `playerTouchEnded(part, callback)`
+- `clicked(detector, callback)` — only fires for players with a living humanoid.
+
+### `StateMachine`
+
+Three levels of reactive listening, in order of complexity:
+
+1. **`ConnectUtil.attributeChanged`** — simple reactive listener, no cleanup management.
+2. **`StateMachine.attributeChanged(instance, attribute, callback, skip?)`** — same but passes a fresh `bin` to the callback and empties it before each call. Use when the callback itself creates connections or loops. Returns a cleanup function.
+3. **`StateMachine.wrapAttribute(source, attribute, context, states, enterStateNow?)`** — full FSM with named state handlers; `self.bin` is emptied automatically before each handler runs.
+
+Same three levels exist for ValueObjects: `ConnectUtil.valueChanged`, `StateMachine.valueChanged`, `StateMachine.wrapValue`.
+
+For a standalone FSM not tied to any Roblox instance: `StateMachine.new(initialState, context, states, enterStateNow?)`.
+
+To react to an FSM's transitions from outside: `StateMachine.stateChanged(fsm, callback, skip?)`.
+
+`Fsm` type: `{ context, previousState, bin, changed, enterState(), getCurrentState(), destroy() }`. State handlers run in a deferred task; the previous handler's bin is emptied before the new one runs.
+
+### `SpringInstance`
+
+Use for one-off, feel-driven animations — openings, hover responses, swooshes, anything where the destination matters more than the duration. Self-cleaning (destroys when settled) and retargetable mid-flight (carries velocity).
+
+```lua
+SpringInstance.target(frame, frequency, damping, { Property = targetValue })
+SpringInstance.stop(instance)
+SpringInstance.wait(instance, 'Property')  -- yields until settled
+```
+
+`frequency` = oscillations per second (higher = snappier). `damping = 1` is critically damped (no overshoot); below `1` bounces.
+
+For animations that need a precise duration, reversal, or cyclic behaviour, use `TweenUtil` instead. Never use raw `TweenService`.
+
+### `UpdateEvery`
+
+Standard way to declare per-frame or interval work. Returns a bin-compatible cleanup function.
+
+```lua
+table.insert(bin, UpdateEvery(60).hertz('PostSimulation', callback))
+table.insert(bin, UpdateEvery(1).seconds('Heartbeat', callback))
+```
+
+### `Tagged`
+
+Drop-in for raw `CollectionService` calls with a live-updated internal cache. Prefer `ConnectUtil.tag` / `ConnectUtil.tagInstance` for reactive patterns; use `Tagged` when you need a snapshot or a filtered query (e.g. `Tagged.descendants`, `Tagged.withAncestor`).
+
+### `SpatialQueryUtil`
+
+Never use raw `GetPartBoundsInBox` / `GetPartBoundsInRadius`. Use the builder API for one-shot queries and the Zone API for ongoing area tracking (stateful, fires `entered`/`exited` automatically).
+
+### `AnimationUtil`
+
+Maintains an `(Animation, Model)` cache — safe to call every frame. Store `Animation` instances as constants so the same object is always used as the cache key.
+
+---
+
+## Project
+
+### Commands
+```bash
+rojo serve default.project.json   # sync via Rojo
+argon serve                        # sync via Argon (alternative)
+wally install                      # install packages
+```
+
+### Folder → Roblox mapping
+
+| `src/` | Roblox |
+|---|---|
+| `Client/` | `StarterPlayer/StarterPlayerScripts` |
+| `Server/` | `ServerScriptService` |
+| `Shared/` | `ReplicatedStorage` |
+
+### Module types
+
+Bootstrapped modules live in `ClientModules`, `ServerModules`, or `SharedModules`. The name suffix signals intent:
+
+- **`*Service`** — exports a public API table. May also expose lifecycle hooks.
+- **`*Handler` / `Init*`** — side-effect only, no public API. Equivalent to a pseudo-script.
+- **`*Util`** — passive library under `Utils/`. No side effects on require. Never bootstrapped; required on demand.
+
+A module can return anything. The bootstrapper only calls lifecycle hooks if the return is a table that exposes them. `Enabled = false` as an instance attribute skips a module entirely.
+
+### Bootstrapper (`CommonsLib`)
+
+`CommonsLib.bootstrapModules(modules, flags)` — two passes:
+
+1. **Require + `onInit`** — each module is required top-to-bottom. If the return is a table with `onInit`, `onInit(flags)` is called immediately. Only use `onInit` when you need `flags` at setup time; top-level code is fine for everything else.
+2. **`onReady`** — once all modules are loaded, `onReady(flags)` is called on each that exposes it. Safe for cross-module wiring — every module's top-level code and `onInit` have already run.
+
+`ServerMain` boots SharedModules then ServerModules, then sets `Constants.attributes.serverLoaded` on `GameState`. `ClientMain` waits for that attribute *and* for the local player to have the `Constants.tags.initializedPlayer` tag before booting SharedModules then ClientModules.
+
+### `Constants`
+
+Central registry for all static identifiers. Always use `Constants.tags.*`, `Constants.attributes.*`, `Constants.matchState.*`, and `Constants.roundState.*` — never hardcode these strings.
+
+### `Relays`
+
+Global registry of every `Relay` wire in the game. A `Relay` unifies `RemoteEvent`, `RemoteFunction`, and a local signal behind one API (`Fire`, `FireLocally`, `Connect`, `Once`, `Wait`, `Invoke`). All wires are declared here; never instantiate a `Relay` inline inside a module.
+
+### Data layer
+
+`PlayerDataService` (server, `ServerModules`) wraps `ProfileStore`. On a successful profile load it fires `Relays.playerData.profileLoaded`, which triggers per-service `initPlayer` calls and finally tags the player with `Constants.tags.initializedPlayer` — the signal that the client is safe to boot.
+
+---
+
+## Task Design Documents (TDDs)
+
+All task-related GitHub issues follow a three-section format. When asked to create or edit an issue, produce exactly this structure — no more, no less.
+
+### Format
+
+```
+## Description
+Player-facing framing: what the feature is and why it exists. As long as it needs
+to be — no length target. Prioritise precision and clarity over brevity.
+
+## Acceptance Criteria
+- [ ] Observable, testable condition written as a plain statement.
+- [ ] One condition per checkbox. No implementation detail here either.
+- [ ] Cover the happy path and any edge cases worth calling out explicitly.
+
+## Implementation Guidelines
+> Optional. Omit entirely if there are no strong opinions on how.
+
+Bullet points only. Each point is a constraint, a pattern to follow, a vendor API
+to prefer, or a footgun to avoid — not a step-by-step recipe. Think "steer away
+from wrong turns", not "here is the algorithm".
+```
+
+### Rules
+
+- **Description** is player/designer framing. Never mention specific functions, modules, or APIs here.
+- **Acceptance Criteria** are observable outcomes, not implementation steps. If a checkbox mentions a function name it belongs in Implementation Guidelines instead.
+- **Implementation Guidelines** is the only section where code, module names, relay names, patterns, and API choices belong. Always optional — omit the section header entirely when empty rather than leaving it blank.
+- When editing an existing issue to add this structure, preserve the original intent of the description verbatim; only reformat, never reinterpret.
+
+### Closing notes
+
+When a task is done, add a brief closing note (comment, annotation, or inline text — whatever the tracker supports) with two sections:
+
+- **Deviations** — anything that diverged from the spec: a module renamed, a state removed, a mechanism swapped for a better one. One bullet per item.
+- **Additions** — anything implemented beyond the acceptance criteria that is load-bearing or non-obvious.
+
+Keep it to bullet points. The closing note + the AC checkboxes are the complete record. No separate implementation documents are needed once a task is closed — delete them.
+
+---
+
+## Workflow Rules
+
+### Stop-and-ask rule
+If at any point a spec is ambiguous, contradicts the existing code, or the right approach is genuinely unclear — **stop**. Describe the incongruency in one sentence and wait for direction. Never resolve ambiguity by guessing or by picking the path of least resistance.
+
+### Vendor-check rule
+Before writing any utility function or helper, check `.claude/skills/style-check/references/vendor-catalog.md`. If a vendor module covers the need, use it — never reimplement what already exists.
+
+### Issue-first rule
+No production code without an open GitHub issue. If the work doesn't map to an existing issue, flag it to the user before writing code. Creating issues is the PM's job (via `/new-build`); coding is Claude's job.
