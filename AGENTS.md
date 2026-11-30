@@ -1,0 +1,280 @@
+# Project Guidelines
+
+Guidelines for working in this pure Luau Roblox game project.
+
+## Module Basics
+
+- Every Luau module should start with `--!strict`.
+- New modules should include a header comment with `Clueless_Dev (1761758398)`, an `Updated: YY/MM/DD` date, and a short overview.
+
+```lua
+--!strict
+--[[
+    Flags (Shared)
+    ==============
+    Author: Clueless_Dev (1761758398)
+    Updated: YY/MM/DD
+
+    Overview here.
+]]
+```
+
+## Architecture
+
+- The project follows a service-based architecture: services provide domain capabilities, while handlers compose those capabilities into orchestrated gameplay behavior.
+- Shared services live in `src/Shared/SharedModules`.
+- Client-only orchestration lives in `src/Client/ClientScripts`.
+- Server-only orchestration lives in `src/Server/ServerScripts`.
+- Views own UI mount/dismount lifecycle and should keep UI connections, springs, and temporary state inside their view cleanup bin.
+- Config modules hold tuning data and should return frozen data when practical.
+- Type modules should stay inert: export types, stable state names, and frozen lookup tables, but do not own runtime behavior.
+- Command modules should be small command table modules that validate input, call services, and reply.
+
+## Lifecycle
+
+- Main client/server bootstraps shared modules first, then side-specific handlers.
+- Modules may expose `onInit(flags)` and `onReady(flags)`.
+- Use `onInit` for setup that must happen during module bootstrap.
+- Use `onReady` for cross-system wiring, frame loops, tag scans, reactive subscriptions, and anything that depends on other modules already existing.
+
+## Coding Practices
+
+- Use `const` for immutable data, for example `const x = 10`. Use `local` only for mutable values or forward declarations.
+- Prefer clear domain names over abbreviations. Common terms like `fsm`, `bin`, `dt`, `ui`, `vfx`, `uid`, and `ctx` are fine when they are established by context.
+- Prefer guard clauses over deeply nested conditionals.
+- Use Luau `if else` expressions instead of `and`/`or` ternary logic.
+
+```lua
+const x: number? = if y then z else nil
+```
+
+- Prefer existing libraries in `src/Shared/Vendor` and existing services in `src/Shared/SharedModules` (if working in a handler) before writing new utility behavior.
+- Do not use `UpdateEvery` for new work; it is deprecated. Prefer an explicit `RunService` connection with a clear cleanup path or an existing non-deprecated helper.
+
+### Table Naming: `info` vs `params`
+
+- Do not name table-shaped argument or type aliases `Options`. Use either `params` or `info`.
+- Use `info` for descriptive data or state. An `info` table tells what something is: object data, player/session data, save data, marketplace asset data, or authored asset metadata.
+- Use `info` for creation/register tables when the table describes the initial state of the object being created.
+- Use `params` for action configuration. A `params` table tells an engine system, service method, or operation how to execute: filters, target slots, counts, lock states, teleport/raycast/overlap configuration, or other call-time behavior.
+- Type aliases should follow the same rule: `type AddParams = InventoryTypes.AddParams`, not `AddOptions`.
+- Variable names should follow the same rule: `insertParams`, `raycastParams`, `playerInfo`, `assetInfo`.
+
+```lua
+type PlayerInfo = {
+    username: string,
+    level: number,
+    isPremium: boolean,
+}
+
+const playerInfo: PlayerInfo = {
+    username = "RobloxDev",
+    level = 50,
+    isPremium = true,
+}
+
+const function populateProfileCard(info: PlayerInfo)
+    usernameLabel.Text = info.username
+    levelLabel.Text = `LVL {info.level}`
+end
+```
+
+```lua
+type InsertParams = {
+    count: number?,
+    slot: number?,
+}
+
+const hitscanParams = RaycastParams.new()
+hitscanParams.FilterType = Enum.RaycastFilterType.Exclude
+hitscanParams.FilterDescendantsInstances = { player.Character }
+
+const result = workspace:Raycast(origin, direction, hitscanParams)
+```
+
+### Type Naming
+
+- Prefix exported record/data table types with `R`, for example `RInventory`, `RSlot`, or `RPlayerInventory`. A record describes state or data fields.
+- Prefix exported interface/contract table types with `I`, for example `IInventoryStore` or `IInteractable`. An interface describes behavior a value must provide.
+- Do not add `R` or `I` to params/info tables. Keep action configuration as `Params` and descriptive metadata as `Info`.
+- Primitive aliases, string unions, ids, enum-like unions, and scalar domain aliases should keep clear domain names without `R` or `I`.
+- Avoid adding `Record` or `Interface` suffixes when the prefix already communicates the category.
+
+## Offensive Programming
+
+- Assert aggressively at service boundaries, lifecycle entry points, and invariant checks so failures are loud and close to the cause.
+- Do not silently return on invalid state, missing required instances, malformed config, failed ownership checks, or impossible branches.
+- Silent `return` is only allowed when it is a documented, valid return path that satisfies the function contract, such as returning `nil` from a lookup or ignoring an idempotent no-op.
+- If a caller violates the contract, use `assert` or `error` with a message that names the service/function and the broken assumption.
+- Only soften a failure into `warn`/`return` when explicitly requested or when the function contract says best-effort behavior is valid.
+
+```lua
+const character = player.Character
+assert(character, `[PlayerManagerService] {player.Name} has no character`)
+
+const state = PlayerManagerService.getState(player)
+assert(state, `[PlayerManagerService] {player.Name} has no replicated state`)
+```
+
+## Flat Code
+
+- Generate the flattest code that still reads clearly.
+- Follow these core code-structure principles to avoid abstraction rabbit holes:
+  - **INLINE (*Isolate Necessary Logic, Inline Nothing Else*)**: Keep standard checks, single property accesses, and local conditionals directly in the main execution flow. Only extract a helper when it owns real complexity or lifecycle.
+  - **YAGNI (*You Ain't Gonna Need It*)**: Do not build utility functions, layers, or abstractions for theoretical future use cases. Solve only the immediate problem at hand.
+  - **AHA (*Avoid Hasty Abstractions*)**: Prefer local duplication over premature abstraction. Resist introducing single-use helpers until a clear, repeated pattern demands it.
+  - **KISS (*Keep It Simple, Stupid*)**: Keep logic straightforward and transparent. Do not hide simple language constructs or direct engine calls behind thin wrapper functions.
+  - **SLAP (*Single Level of Abstraction Principle*)**: Maintain a consistent mental level within a function, but do not force single-line expressions out into micro-helpers just to satisfy artificial layering.
+- Do not introduce helper functions for one-line table lookups, simple predicates, direct property checks, or aliases around existing APIs.
+- Avoid rabbit holes of single-use helpers; they break code reading flow by forcing readers to jump away from the logic they are trying to understand.
+- Prefer descriptive variables or direct inline logic when the expression is local, obvious, and used once.
+- Add a helper only when it removes real duplication, isolates meaningful complexity, captures a non-obvious contract, owns lifecycle/cleanup, or is explicitly requested.
+- Extra abstraction is a design choice for the project owner, not a default code-generation habit.
+
+Avoid:
+
+```lua
+const function getArchetype(buildingId: string): BuildingArchetype?
+    return (BuildingConfig.buildings :: { [string]: BuildingArchetype })[buildingId]
+end
+
+const function isScriptContainer(instance: Instance): boolean
+    return instance:IsA("Script") or instance:IsA("LocalScript") or instance:IsA("ModuleScript")
+end
+
+const function isVerticalSnapLayer(layer: string): boolean
+    return VERTICAL_SNAP_LAYERS[layer] == true
+end
+
+const archetype = getArchetype(buildingId)
+if not archetype or isScriptContainer(descendant) or not isVerticalSnapLayer(layer) then
+    return
+end
+```
+
+Prefer:
+
+```lua
+const buildings = BuildingConfig.buildings :: { [string]: BuildingArchetype }
+const archetype = buildings[buildingId]
+const isScriptContainer =
+    descendant:IsA("Script")
+    or descendant:IsA("LocalScript")
+    or descendant:IsA("ModuleScript")
+const isVerticalLayer = VERTICAL_SNAP_LAYERS[layer] == true
+
+if not archetype or isScriptContainer or not isVerticalLayer then
+    return
+end
+```
+
+## Function Documentation
+
+- Document exported service APIs, lifecycle entry points, and helpers whose contract is not obvious from the name and type signature.
+- Private helper docs should explain the reason the helper exists: the engine quirk, lifecycle hazard, state invariant, race condition, or caller contract that would be easy to miss.
+- Do not write comments that only restate what the code does. Prefer better names and types for that.
+- Include parameter and return notes only when they clarify ownership, mutation, replication, cleanup, yielding, or a non-obvious valid range.
+- If a function creates connections, tasks, observers, animations, springs, or temporary state, document who owns cleanup when that ownership is not local and obvious.
+- Use Moonwave-compatible tags. Prefer `@server` and `@client` for runtime-specific APIs; use `@tag Shared` only when a shared API would otherwise be ambiguous.
+- Useful `@tag` labels for this project: `Authoritative`, `Replica`, `Attribute`, `ValueObject`, and `Cleanup`.
+- Use `@yields`, `@error`, `@deprecated`, `@private`, and `@ignore` only when the function truly has that behavior.
+- Put realm and behavior tags at the top of the block before the function title. If present, `@server` or `@client` must be first, followed by `@tag` lines and behavior tags like `@yields` or `@private`.
+- Separate tag groups with blank lines: top tags, title/prose, params/returns, then errors.
+- The title line is only the function name. Do not include parameters there; parameters belong in `@param` tags and the Luau signature.
+- Do not add `@param` or `@return` just to repeat Luau types; add them when the parameter or return value needs contract detail.
+- Do not use `@function` for normal function definitions. Moonwave detects real functions automatically; reserve `@function` or `@method` for generated or missing definitions.
+
+```lua
+--[=[
+    @server
+    @tag Authoritative
+    @tag Cleanup
+    @yields
+
+    functionName
+    ============
+
+    Explain the non-obvious contract: why this function exists, what invariant
+    it protects, what engine behavior it works around, or what lifecycle rule
+    callers must respect.
+
+    @param owner -- Include only when ownership, mutation, yielding, cleanup,
+        replication, or valid range is not obvious from the Luau type.
+    @param shouldStart -- Explain caller-visible behavior, not syntax.
+    @return () -> () -- Cleanup function; caller owns teardown.
+
+    @error "MissingOwner" -- Raised when the required owner state is absent.
+]=]
+const function functionName(owner: Player, shouldStart: boolean): () -> ()
+    -- ...
+end
+```
+
+## Reactivity And Cleanup
+
+- Use `ConnectUtil` for connection cleanup, scoped bins, character lifecycle, and reactive helpers.
+- Any connection, task, observer, spring, animation, or temporary state created for a lifecycle should have an owning cleanup bin or explicit cleanup function.
+- Use `ConnectUtil.empty`, `ConnectUtil.clean`, and `ConnectUtil.nest` instead of leaving raw connections unmanaged.
+- `ConnectUtil.observeValue`, `observeAttribute`, `observeSource`, and `observeObservable` pass a scoped bin as the first callback argument and fire immediately.
+
+```lua
+const rootBin = {}
+
+const function onValueChanged(bin: { any }, current: string, previous: string)
+    -- Create per-state cleanup inside bin.
+end
+
+table.insert(rootBin, ConnectUtil.observeValue(someObjectValue, onValueChanged))
+```
+
+## State And Replication
+
+- Use `StateMachine` for modeful gameplay lifecycle, such as player state, mob movement, item pickup/grab modes, game cycle, and UI drag modes.
+- Do not force simple stat math, config lookup, validation, or pure transforms into state machines.
+- Prefer attributes or ValueObjects for automatically replicated primitive state.
+- Prefer `Replicas` for streams of complex data, especially tables or larger read models.
+- Use `Replicas` when primitive state needs more control than attributes or ValueObjects provide.
+- Use `Relay` for client/server requests, script to script signals, and invocations. Server code owns authoritative writes and validation.
+
+## Don'ts
+
+- Do not use metatable-based OOP.
+- Do not wrap functions or properties in new functions that add no logic. Call the source directly.
+- Do not add alias helpers that only rename an existing service method or property.
+- Do not split obvious one-line logic into helpers just to give it a name.
+
+```lua
+const uidService = require(path.to.service)
+
+local function generateUID()
+    return uidService.uid
+end
+```
+## Documentation Wording, Cadence, And Tone
+
+- Apply this section whenever writing or revising documentation, including READMEs, guides, tutorials, module overviews, API documentation, and explanatory comments.
+- Always consult the following documentation as the primary references for wording, cadence, tone, and explanatory style before drafting. Read all four at the start of a documentation task; reuse that reading within the same task and revisit relevant passages as needed:
+  - [Squash: What is Squash?](https://data-oriented-house.github.io/Squash/docs/intro)
+  - [Stew: Introduction](https://data-oriented-house.github.io/Stew/docs/intro)
+  - [Cursor: Getting Started](https://data-oriented-house.github.io/Cursor/docs/Tutorial)
+  - [Sandwich: Introduction](https://data-oriented-house.github.io/Sandwich/docs/intro)
+- If a reference cannot be accessed, say which one was unavailable in the task report and proceed using the accessible references and these guidelines. Do not claim to have read an unavailable source.
+- Use these references for prose style. Keep technical claims grounded in the actual project, and keep examples consistent with this file's coding, architecture, and Moonwave requirements. Write original explanations rather than copying passages.
+
+### Voice And Wording
+
+- Write like a knowledgeable developer explaining a useful tool to another developer: direct, approachable, practical, and conversational.
+- Address the reader as "you" when describing choices or responsibilities. Use "we" and "let's" naturally when walking through an example. Contractions and occasional light humor are welcome when they fit.
+- Respect the reader's intelligence. Explain unfamiliar terms when introduced, but avoid lecturing, excessive reassurance, or calling non-obvious steps "obvious" or "trivial."
+- Prefer concrete verbs, familiar words, and precise project names. Avoid corporate phrasing, inflated claims, filler, and enthusiasm that adds no information.
+
+### Cadence And Explanation
+
+- Start with what the feature does and why the reader would use it. Introduce details as they become necessary.
+- Build explanations in a connected sequence: the problem, the choice, a small example, and the result or consequence. Explain why a choice matters alongside how to use it.
+- Keep paragraphs focused on one idea. Mix short statements with fuller explanations so the prose feels natural rather than clipped or repetitive.
+- For tutorials, carry a concrete example through successive steps. Put code close to the explanation and describe the meaningful result before moving on.
+- Use descriptive headings and short lists for genuine steps, alternatives, or rules. Prefer connected prose for reasoning.
+- State limitations, tradeoffs, ownership, and failure behavior plainly where they affect the reader's next decision.
+- Scale the explanation to the format: tutorials can walk through the reasoning; API docs and comments should stay concise and focused on the contract, following Function Documentation above.
+- Before finishing, compare the draft with the references for voice, pacing, and example flow, then remove repetition and unsupported claims.

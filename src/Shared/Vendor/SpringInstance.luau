@@ -20,7 +20,9 @@ local SpringInstance = {}
 local allRunningSprings = {}
 
 -- Set the spring targets of different Instance properties to be interpolated.
--- * Frequency: How many oscillations per second
+-- * Frequency: Radians a second, not oscillations a second. An underdamped
+--   spring rings at `frequency * math.sqrt(1 - damping^2)` radians a second,
+--   so divide that by `2 * math.pi` for a rate in Hz
 -- * Damping: How fast the spring converges to the target (0 is never, 1 means as fast as possible, >1 means it will never reach)
 function SpringInstance.target(instance: Instance, frequency: number, damping: number, properties: { [string]: any })
 	local metadata = allRunningSprings[instance]

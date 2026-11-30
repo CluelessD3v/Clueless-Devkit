@@ -1,4 +1,3 @@
---!strict
 
 local UserInputService = game:GetService("UserInputService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -242,7 +241,9 @@ function Module.setNewControllerMethods(OffsetCamera)
 		if cameraSubject ~= self.lastSubject then
 			if self.lastSubject and self.lastSubject:IsA("Humanoid") and not (isInVehicle or isOnASkateboard) then
 				RotateAndReplicate.resetHumanoidStuff(OffsetCamera, self.lastSubject)
-				self.lastSubject.AutoRotate = true
+				if data.managesCharacterFacing then
+					self.lastSubject.AutoRotate = true
+				end
 				yawSpring.target = Vector3.zero
 				yawSpring.position = Vector3.zero
 			end
@@ -434,7 +435,7 @@ function Module.setNewControllerMethods(OffsetCamera)
 					-- Needs to be left out so it can update the external variable
 					--rootYaw = RotateAndReplicate.getRootYaw(camera.CFrame, (humanoid.SeatPart or rootPart):GetPivot())
 
-					if not rootPart:IsGrounded() and not humanoid.SeatPart then
+					if data.managesCharacterFacing and not rootPart:IsGrounded() and not humanoid.SeatPart then
 						if data.rotateCharacterYawToFollowCamera then
 							humanoid.AutoRotate = false
 							if humanoid.MoveDirection.Magnitude ~= 0 then

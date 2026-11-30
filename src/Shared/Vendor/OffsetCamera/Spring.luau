@@ -802,7 +802,7 @@ function Spring.connect()
 	end
 	
 	local RunService = game:GetService("RunService")
-	connection = RunService.Heartbeat:Connect(Spring.step)
+	connection = RunService.PreSimulation:Connect(Spring.step)
 end
 
 function Spring.disconnect()

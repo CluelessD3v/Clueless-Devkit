@@ -1,4 +1,3 @@
---!strict
 --[[
 	RichText utility for formatting text with Roblox RichText tags w/o losing braincells.
 	

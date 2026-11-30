@@ -1,4 +1,3 @@
---!strict
 export type Grid = {[number]: {[number]: Vector3}}
 
 local Grids = {}

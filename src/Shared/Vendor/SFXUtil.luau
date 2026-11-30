@@ -1,7 +1,5 @@
 local SFXUtil = {}
-local Debris = game:GetService("Debris")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Steloc = require(ReplicatedStorage.StelocConcrete)
+local Debris       = game:GetService("Debris")
 local SoundService = game:GetService("SoundService")
 
 local equalizerFolder = SoundService:FindFirstChild("_Equalizers")
@@ -14,12 +12,21 @@ export type SoundPlayData = {
 	volumeVariance: number?,
 	tempClone: boolean?,
 	excludeLastSounds: number?,
+	-- Names a bank pick never returns, so a folder can hold a sound that is
+	-- only ever played by name.
+	excludeNames: { [string]: boolean }?,
 	equalizer: string? | Instance?
 }
 
+local function requireAttribute(instance, name, default)
+	if instance:GetAttribute(name) == nil then
+		instance:SetAttribute(name, default)
+	end
+end
+
 local function ensureBaselineAttributes(sound: Sound)
-	Steloc.requireAttribute(sound, "BasePlaybackSpeed", sound.PlaybackSpeed)
-	Steloc.requireAttribute(sound, "BaseVolume", sound.Volume)
+	requireAttribute(sound, "BasePlaybackSpeed", sound.PlaybackSpeed)
+	requireAttribute(sound, "BaseVolume", sound.Volume)
 end
 
 local function applyVariance(base: number, variance: number?): number
@@ -31,7 +38,7 @@ local function applyVariance(base: number, variance: number?): number
 	return base * math.pow(2, cents / 1200)
 end
 
-local function selectFromBank(folder: Folder, excludeCount: number?): Sound?
+local function selectFromBank(folder: Folder, excludeCount: number?, excludeNames: { [string]: boolean }?): Sound?
 	local sounds = folder:GetChildren()
 	if #sounds == 0 then
 		return nil
@@ -39,6 +46,21 @@ local function selectFromBank(folder: Folder, excludeCount: number?): Sound?
 
 	if #sounds == 1 then
 		return sounds[1] :: Sound
+	end
+
+	if excludeNames then
+		local kept = {}
+		for _, sound in sounds do
+			if not excludeNames[sound.Name] then
+				table.insert(kept, sound)
+			end
+		end
+		if #kept > 0 then
+			sounds = kept
+		end
+		if #sounds == 1 then
+			return sounds[1] :: Sound
+		end
 	end
 
 	local candidates: {Sound}
@@ -82,7 +104,7 @@ function SFXUtil.Play(soundSource: Sound | Folder, data: SoundPlayData?): Sound?
 	if soundSource:IsA("Sound") then
 		baseSound = soundSource
 	elseif soundSource:IsA("Folder") then
-		baseSound = selectFromBank(soundSource, data.excludeLastSounds)
+		baseSound = selectFromBank(soundSource, data.excludeLastSounds, data.excludeNames)
 	end
 
 	if not baseSound then
@@ -107,15 +129,15 @@ function SFXUtil.Play(soundSource: Sound | Folder, data: SoundPlayData?): Sound?
 	end
 
 	-- Apply pitch and volume with optional variance
-	local basePitch = soundToPlay:GetAttribute("BasePlaybackSpeed")
+	local basePitch  = soundToPlay:GetAttribute("BasePlaybackSpeed")
 	local baseVolume = soundToPlay:GetAttribute("BaseVolume")
 
-	local finalPitch = applyVariance(basePitch * (data.pitchMult or 1), data.pitchVariance)
+	local finalPitch  = applyVariance(basePitch  * (data.pitchMult  or 1), data.pitchVariance)
 	local finalVolume = applyVariance(baseVolume * (data.volumeMult or 1), data.volumeVariance)
 
 	soundToPlay.PlaybackSpeed = finalPitch
-	soundToPlay.Volume = finalVolume
-	
+	soundToPlay.Volume        = finalVolume
+
 	if data.equalizer then
 		if not soundToPlay:FindFirstChildWhichIsA("EqualizerSoundEffect") then
 			if typeof(data.equalizer) == "string" then

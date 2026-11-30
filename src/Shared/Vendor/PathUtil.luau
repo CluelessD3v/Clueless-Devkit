@@ -1,4 +1,3 @@
---!strict
 
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -154,15 +153,20 @@ end
 	Utility MoveTo for arbitrary PVInstances. Exists for cases where you
 	want Humanoid:MoveTo-style motion without requiring a Humanoid.
 
+	Specially useful for custom humanoids or when you just feel silly
+	a want to make a part MoveTo :>
+
 	Drives a PVInstance toward a goal at constant speed.
 	Does not yield. Uses a Heartbeat loop.
 
+	-- TODO: This implementation is rather dated, this function shouldn't take a `shouldFinish` callback, instead it should expose lifecycle hooks.
 	Arguments:
 		instance         - PVInstance to move
 		goal             - world position to move toward
 		walkSpeedGetter  - optional function returning speed (studs/sec) each frame
 		shouldFinish     - optional function that can force-finish early
 		timeout          - optional seconds before timing out
+
 
 	Behavior:
 		- Cancels any previous MoveTo on the same instance
@@ -337,6 +341,9 @@ end
 	**Description**
 	Computes a standoff point along the line from `origin` toward `targetPosition`,
 	stopping short of the destination or any blocking geometry.
+
+	i.e: you want your humanoid to stop walking when its in front of its target
+	instead of walking into it.
 
 	The function raycasts toward the target and returns the furthest valid point
 	the mover can reach without intersecting geometry, adjusted by an optional

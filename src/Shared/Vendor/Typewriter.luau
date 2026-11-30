@@ -1,184 +1,216 @@
---!strict
+--[[
+    Typewriter (Shared)
+    ===================
+    Author: Clueless_Dev (1761758398)
+    Updated: 29/05/26
+
+    Reveals text one visible character at a time, with optional punctuation
+    pauses and light rich-text/comment-token support.
+]]
 
 export type TypewriterParams = {
-	baseDelay: number?,
-	delayedTokens: { [string]: number }?,
-	onKeyStroke: ((token: string, visibleText: string, isDelayedToken: boolean) -> ())?,
-	onTag: ((tagInner: string) -> ())?,
+    baseDelay: number?,
+    delayedTokens: { [string]: number }?,
+    delayLastToken: boolean?,
+    onKeyStroke: ((token: string, visibleText: string, isDelayedToken: boolean) -> ())?,
+    onTag: ((tagInner: string) -> ())?,
 }
 
-local DEFAULT_BASE_DELAY = 0.025
-local MAX_TAG_LOOKAHEAD = 128
+const DEFAULT_BASE_DELAY = 0.02
+const MAX_TAG_LOOKAHEAD = 128
+const TWO_DOTS_TOKEN = `..`
+const THREE_DOTS_TOKEN = `...`
+const DOT_QUESTION_TOKEN = `..?`
+const DOT_EXCLAMATION_TOKEN = `..!`
 
-local function noop() end
+const function noop() end
 
-local function trim(s: string): string
-	return (s:match("^%s*(.-)%s*$") or s)
+const function trim(s: string): string
+    return (s:match("^%s*(.-)%s*$") or s)
 end
 
-local function buildTokenMap(tokens: { [string]: number }?): ({ [string]: number }, number)
-	local lowercaseMap: { [string]: number } = {}
-	local maxLength = 0
-	if tokens then
-		for token, value in tokens do
-			local lower = string.lower(token)
-			lowercaseMap[lower] = value
-			maxLength = math.max(maxLength, #lower)
-		end
-	end
-	return lowercaseMap, maxLength
+const function buildTokenMap(tokens: { [string]: number }?): ({ [string]: number }, number)
+    const lowercaseMap: { [string]: number } = {}
+    local maxLength: number = 0
+
+    if tokens then
+        for token, value in tokens do
+            const lower = string.lower(token)
+            lowercaseMap[lower] = value
+            maxLength = math.max(maxLength, #lower)
+        end
+    end
+
+    return lowercaseMap, maxLength
 end
 
-local function isCommentOpenerAt(s: string, i: number): boolean
-	return i + 3 <= #s and s:sub(i, i + 3) == "<!--"
+const function isCommentOpenerAt(s: string, i: number): boolean
+    return i + 3 <= #s and s:sub(i, i + 3) == "<!--"
 end
 
-local function tryConsumeComment(s: string, i: number): (number?, string?)
-	local closeStart = string.find(s, "-->", i + 4, true)
-	if not closeStart then
-		return nil, nil
-	end
-	local inner = s:sub(i + 4, closeStart - 1)
-	return closeStart + 3, inner
+const function tryConsumeComment(s: string, i: number): (number?, string?)
+    const closeStart = string.find(s, "-->", i + 4, true)
+    if not closeStart then
+        return nil, nil
+    end
+
+    const inner = s:sub(i + 4, closeStart - 1)
+    return closeStart + 3, inner
 end
 
-local function tryConsumeRichTextTag(s: string, i: number): number?
-	local maxJ = math.min(#s, i + MAX_TAG_LOOKAHEAD)
-	for j = i + 1, maxJ do
-		if s:sub(j, j) == ">" then
-			return j + 1
-		end
-	end
-	return nil
+const function tryConsumeRichTextTag(s: string, i: number): number?
+    const maxJ = math.min(#s, i + MAX_TAG_LOOKAHEAD)
+
+    for j = i + 1, maxJ do
+        if s:sub(j, j) == ">" then
+            return j + 1
+        end
+    end
+
+    return nil
 end
 
-local function matchTokenAt(
-	textLower: string,
-	i: number,
-	tokenMap: { [string]: number },
-	maxLen: number
+const function matchTokenAt(
+    textLower: string,
+    i: number,
+    tokenMap: { [string]: number },
+    maxLen: number
 ): (number?, number?)
-	if maxLen == 0 then
-		return nil, nil
-	end
+    if maxLen == 0 then
+        return nil, nil
+    end
 
-	local remaining = #textLower - i + 1
-	local look = math.min(remaining, maxLen)
+    const remaining = #textLower - i + 1
+    const look = math.min(remaining, maxLen)
 
-	for L = look, 1, -1 do
-		local slice = textLower:sub(i, i + L - 1)
-		local value = tokenMap[slice]
-		if value ~= nil then
-			return L, value
-		end
-	end
+    for length = look, 1, -1 do
+        const slice = textLower:sub(i, i + length - 1)
+        const value = tokenMap[slice]
+        if value ~= nil then
+            return length, value
+        end
+    end
 
-	return nil, nil
+    return nil, nil
 end
 
-local Typewriter = {
-	prefabs = {
-		delayedTokens = {
-			["..."] = 1.2, [".."] = 1.2, ["!!"] = 0.65, ["!!!"] = 1.2,
-			["."] = 0.65, [","] = 0.25, ["?"] = 0.65, ["?!"] = 0.65, ["!"] = 0.65,
-			[":"] = 0.65, [";"] = 0.65, ["..?"] = 1.2, ["..!"] = 1.2,
-			["Mr."] = 0, ["Ms."] = 0, ["Mrs."] = 0, ["Mx."] = 0,
-			["Dr."] = 0, ["Sr."] = 0, ["Jr."] = 0,	
-		} :: { [string]: number },
-	}
+const delayedTokens = {
+    [THREE_DOTS_TOKEN] = 1.2,
+    [TWO_DOTS_TOKEN] = 1.2,
+    ["!!"] = 0.65,
+    ["!!!"] = 1.2,
+    ["."] = 0.65,
+    [","] = 0.25,
+    ["?"] = 0.65,
+    ["?!"] = 0.65,
+    ["!"] = 0.65,
+    [":"] = 0.65,
+    [";"] = 0.65,
+    [DOT_QUESTION_TOKEN] = 1.2,
+    [DOT_EXCLAMATION_TOKEN] = 1.2,
+    ["Mr."] = 0,
+    ["Ms."] = 0,
+    ["Mrs."] = 0,
+    ["Mx."] = 0,
+    ["Dr."] = 0,
+    ["Sr."] = 0,
+    ["Jr."] = 0,
+} :: { [string]: number }
+
+const Typewriter = {
+    prefabs = {
+        delayedTokens = delayedTokens,
+    },
 }
 
 --[[
-	Typewriter.play
-	==============
+    Typewriter.play
+    ===============
 
-	Synchronously typewrites `rawText`, yielding between characters.
+    Synchronously typewrites `rawText`, yielding between characters.
 
-	Rich text tags:
-	- Any `<...>` is skipped (not added to visible text).
+    Rich text tags:
+    - Any `<...>` is skipped (not added to visible text).
 
-	Comment tags:
-	- Any `<!-- ... -->` is not shown, and `onTag(trim(inner))` is called.
+    Comment tags:
+    - Any `<!-- ... -->` is not shown, and `onTag(trim(inner))` is called.
 
-	Delayed tokens:
-	- If `delayedTokens` contains a string match at the cursor (case-insensitive),
-	  the token is typed normally, then an additional delay is applied.
+    Delayed tokens:
+    - If `delayedTokens` contains a string match at the cursor (case-insensitive),
+      the token is typed normally, then an additional delay is applied.
+    - `delayLastToken` controls whether a delayed token at the end of the string
+      still waits after it has visually appeared. Defaults to false so dialogue
+      can enter its next state as soon as the final punctuation appears.
 
-	Params:
-	- rawText         `string`
-	- params          `TypewriterParams?`
-
-	Returns:
-	- nil
+    @param rawText : string            -- text to reveal.
+    @param params  : TypewriterParams? -- optional timing and callback knobs.
 ]]
 function Typewriter.play(rawText: string, params: TypewriterParams?)
-	local p = (params or {}) :: TypewriterParams
+    const resolvedParams = (params or {}) :: TypewriterParams
 
-	local baseDelay = p.baseDelay or DEFAULT_BASE_DELAY
-	local onKeyStroke = p.onKeyStroke or noop
-	local onTag = p.onTag or noop
-	local delayMapLower, maxDelayLen = buildTokenMap(p.delayedTokens)
+    const baseDelay = resolvedParams.baseDelay or DEFAULT_BASE_DELAY
+    const onKeyStroke = resolvedParams.onKeyStroke or noop
+    const onTag = resolvedParams.onTag or noop
+    const delayLastToken = resolvedParams.delayLastToken == true
+    const delayMapLower, maxDelayLen = buildTokenMap(resolvedParams.delayedTokens)
 
-	local rawLower = string.lower(rawText)
-	local visible = ""
-	local cursor = 1
+    const rawLower = string.lower(rawText)
+    local visible: string = ""
+    local cursor: number = 1
 
-	local function stepChar(char: string, isDelayedToken: boolean)
-		visible ..= char
-		onKeyStroke(char, visible, isDelayedToken)
-	end
+    const function stepChar(char: string, isDelayedToken: boolean)
+        visible = `{visible}{char}`
+        onKeyStroke(char, visible, isDelayedToken)
+    end
 
-	while cursor <= #rawText do
-		local char = rawText:sub(cursor, cursor)
+    while cursor <= #rawText do
+        const char = rawText:sub(cursor, cursor)
 
-		-- Comment tag <!-- ... -->
-		if char == "<" and isCommentOpenerAt(rawText, cursor) then
-			local afterIdx, inner = tryConsumeComment(rawText, cursor)
-			if afterIdx then
-				onTag(trim(inner :: string))
-				cursor = afterIdx :: number
-				continue
-			end
-		end
+        if char == "<" and isCommentOpenerAt(rawText, cursor) then
+            const afterIdx, inner = tryConsumeComment(rawText, cursor)
+            if afterIdx then
+                onTag(trim(inner :: string))
+                cursor = afterIdx :: number
+                continue
+            end
+        end
 
-		-- Rich-text tag <...> (skip from visible)
-		if char == "<" then
-			local nextIdx = tryConsumeRichTextTag(rawText, cursor)
-			if nextIdx then
-				cursor = nextIdx
-				continue
-			end
-		end
+        if char == "<" then
+            const nextIdx = tryConsumeRichTextTag(rawText, cursor)
+            if nextIdx then
+                cursor = nextIdx
+                continue
+            end
+        end
 
-		-- Delayed token handling
-		local delayLen, extraDelay = matchTokenAt(rawLower, cursor, delayMapLower, maxDelayLen)
-		if delayLen and delayLen > 0 then
-			for k = 0, delayLen - 1 do
-				local c = rawText:sub(cursor + k, cursor + k)
-				stepChar(c, true)
+        const delayLen, extraDelay = matchTokenAt(rawLower, cursor, delayMapLower, maxDelayLen)
+        if delayLen and delayLen > 0 then
+            for offset = 0, delayLen - 1 do
+                const tokenCharacter = rawText:sub(cursor + offset, cursor + offset)
+                stepChar(tokenCharacter, true)
 
-				if k < delayLen - 1 and baseDelay > 0 then
-					task.wait(baseDelay)
-				end
-			end
+                if offset < delayLen - 1 and baseDelay > 0 then
+                    task.wait(baseDelay)
+                end
+            end
 
-			cursor += delayLen
+            cursor += delayLen
+            const isLastToken = cursor > #rawText
 
-			if extraDelay and extraDelay > 0 then
-				task.wait(extraDelay)
-			end
+            if extraDelay and extraDelay > 0 and (delayLastToken or not isLastToken) then
+                task.wait(extraDelay)
+            end
 
-			continue
-		end
+            continue
+        end
 
-		-- Normal character
-		stepChar(char, false)
-		cursor += 1
+        stepChar(char, false)
+        cursor += 1
 
-		if baseDelay > 0 then
-			task.wait(baseDelay)
-		end
-	end
+        if baseDelay > 0 then
+            task.wait(baseDelay)
+        end
+    end
 end
 
 return Typewriter

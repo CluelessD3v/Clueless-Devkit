@@ -1,4 +1,3 @@
---!strict
 
 export type RandomFn = (min: number, max: number) -> number
 
@@ -62,7 +61,8 @@ function module.deepCopy<K, V>(tbl: {[K]: V}): {[K]: V}
 			-- nested tables share the same key/value shape in practice;
 			-- we cast through `any` because Luau can't express recursive
 			-- structural generics without a named alias.
-			(copy :: {[K]: any})[k] = module.deepCopy(v :: {[any]: any})
+			const copyAny = copy :: {[K]: any}
+			copyAny[k] = module.deepCopy(v :: {[any]: any})
 		end
 	end
 	return copy

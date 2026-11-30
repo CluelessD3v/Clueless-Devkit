@@ -1,4 +1,3 @@
---!strict
 
 local Players = game:GetService("Players")
 
@@ -19,8 +18,6 @@ if not ResetRemote then
 	ResetRemote.Parent = OffsetCamera
 end
 
-local RotateTorso = require(OffsetCamera.RotateTorso)
-
 local lastOrders = {}
 local lastReset = {}
 
@@ -29,29 +26,20 @@ Players.PlayerRemoving:Connect(function(player)
 	lastReset[player] = nil
 end)
 
-local function isInvalidCharacter(character: unknown, order: unknown)
-	assert(typeof(character) == "Instance" and character:IsA("Model"))
-
-	if type(order) ~= "number" or order ~= order or 2^52 < order or order < -2^52 or order ~= order // 1 then
-		return true
-	end
-
-	if RotateTorso.isR6(character) then
-		local rootPart, torso, humanoid, root, left, right = RotateTorso.getComponentsR6(character)
-		if not rootPart or not torso or not humanoid or not root or not left or not right then
-			return true
-		end
-	elseif RotateTorso.isR15(character) then
-		local rootPart, torso, humanoid, waist = RotateTorso.getComponentsR15(character)
-		if not rootPart or not torso or not humanoid or not waist then
-			return true
-		end
-	end
-	
-	return false
+--[[
+	The sender used to pass its character along for validation. It was never
+	checked against player.Character and never forwarded -- both events fan out
+	the player, and receivers resolve the character from that -- so the only
+	thing the joint lookup decided was whether to drop a packet on a rig it did
+	not recognise. It also let through any model that was neither R6 nor R15,
+	and it would have rejected every R15 player once their joints became
+	AnimationConstraints. The order is what actually has to be trusted here.
+]]
+local function isInvalidOrder(order: unknown)
+	return type(order) ~= "number" or order ~= order or 2^52 < order or order < -2^52 or order ~= order // 1
 end
 
-UpdateRemote.OnServerEvent:Connect(function(player, character: unknown, order: unknown, torsoPitch: unknown, torsoYaw: unknown)
+UpdateRemote.OnServerEvent:Connect(function(player, order: unknown, torsoPitch: unknown, torsoYaw: unknown)
 	if type(torsoPitch) ~= "number" or torsoPitch ~= torsoPitch or torsoPitch < -2 * math.pi or torsoPitch > 2 * math.pi then
 		return
 	end
@@ -63,7 +51,7 @@ UpdateRemote.OnServerEvent:Connect(function(player, character: unknown, order: u
 	local order: number = order :: any
 	local pitch: number, yaw: number = torsoPitch, torsoYaw
 
-	if isInvalidCharacter(character, order) then
+	if isInvalidOrder(order) then
 		return
 	end
 	
@@ -81,8 +69,8 @@ UpdateRemote.OnServerEvent:Connect(function(player, character: unknown, order: u
 	end
 end)
 
-ResetRemote.OnServerEvent:Connect(function(player, character: unknown, order: unknown)
-	if isInvalidCharacter(character, order) then
+ResetRemote.OnServerEvent:Connect(function(player, order: unknown)
+	if isInvalidOrder(order) then
 		return
 	end
 

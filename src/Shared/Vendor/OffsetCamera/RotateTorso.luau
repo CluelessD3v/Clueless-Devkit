@@ -1,4 +1,7 @@
---!strict
+
+--? R6 is excluded from the Avatar Joint Upgrade, so its joints stay Motor6D.
+--? R15 joints are AnimationConstraint on an upgraded rig and Motor6D otherwise.
+export type Joint = Motor6D | AnimationConstraint
 
 local Module = {}
 
@@ -47,9 +50,38 @@ function Module.rotateR6(waistPitch: number, waistYaw: number, neckPitch: number
 	neck.C1 = CFrame.fromOrientation(neckPitch - ETA, neckYaw - PI, 0) + neck.C1.Position
 end
 
-function Module.rotateR15(waistPitch: number, waistYaw: number, neckPitch: number, neckYaw: number, waist: Motor6D, neck: Motor6D)
-	waist.C1 = CFrame.fromEulerAnglesXYZ(-waistPitch, waistYaw, 0) + waist.C1.Position
-	neck.C1 = CFrame.fromOrientation(-neckPitch, neckYaw, 0) + neck.C1.Position
+--[[
+	C1 is read-only on an AnimationConstraint, so the bend goes into Transform
+	instead. That is not the same write:
+
+		Part1.CFrame = Part0.CFrame * C0 * Transform * C1:Inverse()
+
+	Rotating by R through C1 lands as R:Inverse() expressed in Attachment1's
+	frame; pre-multiplying Transform lands as R expressed in Attachment0's. The
+	two attachments coincide while Transform is identity, so the same bend needs
+	the inverse rotation -- and once an animation is playing, pre-multiplying
+	pivots about the parent-side attachment, which is where the joint physically
+	is, rather than about wherever the animation has carried the child.
+
+	Transform is also not persistent the way C1 is. The Animator rewrites it
+	every frame between PreAnimation and PreSimulation, so this has to be called
+	once per frame from PreSimulation or the bend drops out.
+]]
+function Module.rotateR15(waistPitch: number, waistYaw: number, neckPitch: number, neckYaw: number, waist: Joint, neck: Joint)
+	local waistRotation = CFrame.fromEulerAnglesXYZ(-waistPitch, waistYaw, 0)
+	local neckRotation = CFrame.fromOrientation(-neckPitch, neckYaw, 0)
+
+	if waist:IsA("AnimationConstraint") then
+		waist.Transform = waistRotation:Inverse() * waist.Transform
+	else
+		waist.C1 = waistRotation + waist.C1.Position
+	end
+
+	if neck:IsA("AnimationConstraint") then
+		neck.Transform = neckRotation:Inverse() * neck.Transform
+	else
+		neck.C1 = neckRotation + neck.C1.Position
+	end
 end
 
 local oldHipHeights = {}
@@ -112,29 +144,37 @@ function Module.getComponentsR6(character: Model): (Part?, Part?, Humanoid?, Mot
 	return rootPart, torso, humanoid, rootJoint, leftJoint, rightJoint, neckJoint
 end
 
-function Module.getComponentsR15(character: Model): (Part?, BasePart?, Humanoid?, Motor6D?, Motor6D?)
+local function isJoint(instance: Instance?): boolean
+	return instance ~= nil and (instance:IsA("AnimationConstraint") or instance:IsA("Motor6D"))
+end
+
+--? The Animator comes back too because writing Transform while it is throttling
+--? its evaluation fights whatever pose it last left behind.
+function Module.getComponentsR15(character: Model): (Part?, BasePart?, Humanoid?, Animator?, Joint?, Joint?)
 	local rootPart = character:FindFirstChild("HumanoidRootPart")
 	local torso = character:FindFirstChild("UpperTorso")
 	local head = character:FindFirstChild("Head")
 	if not rootPart or not rootPart:IsA("Part") or not torso or not torso:IsA("BasePart") or not head or not head:IsA("BasePart") then
-		return nil, nil, nil, nil, nil
+		return nil, nil, nil, nil, nil, nil
 	end
 	
 	local waistJoint = torso:FindFirstChild("Waist")
 	local neckJoint = head:FindFirstChild("Neck")
-	if
-		not waistJoint or not waistJoint:IsA("Motor6D") or
-		not neckJoint or not neckJoint:IsA("Motor6D")
-	then
-		return nil, nil, nil, nil, nil
+	if not isJoint(waistJoint) or not isJoint(neckJoint) then
+		return nil, nil, nil, nil, nil, nil
 	end
 	
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not humanoid then
-		return nil, nil, nil, nil, nil
+		return nil, nil, nil, nil, nil, nil
 	end
 	
-	return rootPart, torso, humanoid, waistJoint, neckJoint
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if not animator then
+		return nil, nil, nil, nil, nil, nil
+	end
+	
+	return rootPart, torso, humanoid, animator, waistJoint :: any, neckJoint :: any
 end
 
 -- Pitch, Yaw
@@ -143,10 +183,21 @@ function Module.getRotationR6(root: Motor6D)
 	return rx + ETA, rz
 end
 
--- Pitch, Yaw
-function Module.getRotationR15(waist: Motor6D, neck: Motor6D)
-	local wx, wy, wz = waist.C1:ToEulerAnglesXYZ()
-	local nx, ny, nz = neck.C1:ToOrientation()
+--[[
+	Pitch, Yaw
+
+	On an upgraded rig the live bend is in Transform, which the Animator owns and
+	rewrites every frame, and C1 is frozen at the rest pose -- so there is nothing
+	to read back. Nothing holds a bend unless something is writing Transform every
+	frame, which means a rig nobody is driving is at rest, and zero is the answer.
+]]
+function Module.getRotationR15(waist: Joint, neck: Joint)
+	if waist:IsA("AnimationConstraint") or neck:IsA("AnimationConstraint") then
+		return 0, 0
+	end
+
+	local wx, wy, wz = (waist :: Motor6D).C1:ToEulerAnglesXYZ()
+	local nx, ny, nz = (neck :: Motor6D).C1:ToOrientation()
 	return -wx + -nx, wy + ny
 end
 
@@ -160,8 +211,8 @@ function Module.getRotation(character: Model)
 
 		return Module.getRotationR6(root)
 	elseif Module.isR15(character) then
-		local rootPart, torso, humanoid, waist, neck = Module.getComponentsR15(character)
-		if not rootPart or not torso or not humanoid or not waist or not neck then
+		local rootPart, torso, humanoid, animator, waist, neck = Module.getComponentsR15(character)
+		if not rootPart or not torso or not humanoid or not animator or not waist or not neck then
 			return
 		end
 
@@ -180,8 +231,8 @@ function Module.rotate(character: Model, newWaistPitch: number, newWaistYaw: num
 		cacheHipHeight(humanoid)
 		Module.rotateR6(newWaistPitch, newWaistYaw, newNeckPitch, newNeckYaw, rootPart, humanoid, torso, root, left, right, neck)
 	elseif Module.isR15(character) then
-		local rootPart, torso, humanoid, waist, neck = Module.getComponentsR15(character)
-		if not rootPart or not torso or not humanoid or not waist or not neck then
+		local rootPart, torso, humanoid, animator, waist, neck = Module.getComponentsR15(character)
+		if not rootPart or not torso or not humanoid or not animator or not waist or not neck then
 			return
 		end
 
@@ -200,11 +251,13 @@ function Module.reset(character: Model)
 		Module.rotateR6(0, 0, 0, 0, rootPart, humanoid, torso, root, left, right, neck)
 
 	elseif Module.isR15(character) then
-		local rootPart, torso, humanoid, waist, neck = Module.getComponentsR15(character)
-		if not rootPart or not torso or not humanoid or not waist or not neck then
+		local rootPart, torso, humanoid, animator, waist, neck = Module.getComponentsR15(character)
+		if not rootPart or not torso or not humanoid or not animator or not waist or not neck then
 			return
 		end
 
+		--? Identity pre-multiplied into Transform is a no-op, which is what reset
+		--? means on an upgraded rig: stop writing and the Animator's pose stands.
 		Module.rotateR15(0, 0, 0, 0, waist, neck)
 	end
 end

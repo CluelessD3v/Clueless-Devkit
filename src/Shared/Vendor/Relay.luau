@@ -1,4 +1,3 @@
---!strict
 
 --[=[	
 	A hybrid networking wrapper that unifies RemoteEvents, RemoteFunctions, and 
@@ -50,7 +49,9 @@ local RunService = game:GetService("RunService")
 local isServer = RunService:IsServer()
 local isClient = RunService:IsClient()
 
-local NamedSignal = require(game:GetService("ReplicatedStorage").Vendor.NamedSignal)
+local LemonSignal = require(game:GetService("ReplicatedStorage").Vendor.LemonSignal)
+
+type Connection = LemonSignal.Connection
 
 export type Wire<T...> = {
 	Fire: (self: Wire<T...>, T...) -> (),
@@ -62,10 +63,31 @@ export type Wire<T...> = {
 	Invoke: (self: Wire<T...>, T...) -> ...any,
 	OnInvoke: (self: Wire<T...>, handler: (player: Player, T...) -> ...any) -> (),
 
-	Connect: (self: Wire<T...>, handler: (T...) -> ()) -> NamedSignal.Connection<(T...) -> ()>,
-	Once: (self: Wire<T...>, handler: (T...) -> ()) -> NamedSignal.Connection<(T...) -> ()>,
+	Connect: (self: Wire<T...>, handler: (T...) -> ()) -> Connection,
+	Once: (self: Wire<T...>, handler: (T...) -> ()) -> Connection,
 	Wait: (self: Wire<T...>) -> T...,
 	Destroy: (self: Wire<T...>) -> (),
+	networkId: string,
+}
+
+export type EventWire<T...> = {
+	Fire: (self: EventWire<T...>, T...) -> (),
+	FireSome: (self: EventWire<T...>, players: { Player }, T...) -> (),
+	FireExcept: (self: EventWire<T...>, players: { Player }, T...) -> (),
+	FireLocally: (self: EventWire<T...>, T...) -> (),
+	SetAllowClientReplication: (self: EventWire<T...>, allowed: boolean) -> (),
+
+	Connect: (self: EventWire<T...>, handler: (T...) -> ()) -> Connection,
+	Once: (self: EventWire<T...>, handler: (T...) -> ()) -> Connection,
+	Wait: (self: EventWire<T...>) -> T...,
+	Destroy: (self: EventWire<T...>) -> (),
+	networkId: string,
+}
+
+export type InvokeWire<R, A...> = {
+	Invoke: (self: InvokeWire<R, A...>, A...) -> R,
+	OnInvoke: (self: InvokeWire<R, A...>, handler: (player: Player, A...) -> R) -> (),
+	Destroy: (self: InvokeWire<R, A...>) -> (),
 	networkId: string,
 }
 
@@ -81,7 +103,7 @@ local Relay = {}
 local HANDSHAKE_TOKEN = "\1_RELAY_HANDSHAKE_\0"
 local C2S_TOKEN = "\1_RELAY_C2S_\0"
 
-function Relay.new<T...>(name: string, allowClientReplication: true?): Wire<T...>
+function Relay.new<T...>(name: string, config: { enableClientReplicationToServer: boolean?, unreliable: boolean? }?): Wire<T...>
 	if type(name) ~= "string" or name == "" then
 		error("Relay.new(name: string) requires a non-empty string name", 2)
 	end
@@ -94,13 +116,16 @@ function Relay.new<T...>(name: string, allowClientReplication: true?): Wire<T...
 	local remoteFunc: RemoteFunction? = nil
 	local hasAnyClientHooked = false
 	local connections: { RBXScriptConnection } = {}
-	local clientReplicationAllowed = allowClientReplication == true
+	local clientReplicationAllowed = config ~= nil and config.enableClientReplicationToServer == true
 
-	local signal = NamedSignal.new()
+	local signal = LemonSignal.new()
 	local remoteHookedClient = false
 
 	if isServer then
-		remote = Instance.new("RemoteEvent")
+		const isUnreliable = config ~= nil and config.unreliable == true
+		remote = (if isUnreliable
+			then (Instance.new("UnreliableRemoteEvent") :: any)
+			else Instance.new("RemoteEvent")) :: RemoteEvent
 		remote.Name = name
 		remote.Parent = script
 	else
@@ -131,7 +156,8 @@ function Relay.new<T...>(name: string, allowClientReplication: true?): Wire<T...
 			if hasAnyClientHooked then remote:FireAllClients(...) end
 		elseif isClient then
 			if remote then
-				(remote :: RemoteEvent):FireServer(C2S_TOKEN, ...)
+				const clientRemote = remote :: RemoteEvent
+				clientRemote:FireServer(C2S_TOKEN, ...)
 			else
 				warn(`[Relay:{name}] Client fired before remote was bound; ignoring`)
 			end
@@ -163,12 +189,12 @@ function Relay.new<T...>(name: string, allowClientReplication: true?): Wire<T...
 	local function ensureRemoteHookedClient()
 		if not isClient or remoteHookedClient then return end
 		local existing = script:FindFirstChild(name)
-		if existing and existing:IsA("RemoteEvent") then
+		if existing and (existing:IsA("RemoteEvent") or existing:IsA("UnreliableRemoteEvent")) then
 			bindRemoteClient(existing :: RemoteEvent)
 			return
 		end
 		table.insert(connections, script.ChildAdded:Connect(function(child)
-			if child.Name == name and child:IsA("RemoteEvent") then
+			if child.Name == name and (child:IsA("RemoteEvent") or child:IsA("UnreliableRemoteEvent")) then
 				bindRemoteClient(child :: RemoteEvent)
 			end
 		end))

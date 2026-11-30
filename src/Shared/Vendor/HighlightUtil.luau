@@ -1,20 +1,23 @@
---!strict
 --[[
 	HighlightUtil - Unified client/server highlight system
 	
 	Automatically provides the correct API based on context:
 	- Server: Replicates highlight commands to clients
-	- Client: Manages highlight pool, rendering, and animation
-	
+	- Client: Creates, renders, and animates highlights
+
+	The server side is what makes this more than Instance.new: a Highlight the
+	server creates replicates to everyone, so showing one to a subset of players
+	means telling those clients to make it themselves.
+
 	Handles StreamingEnabled by queuing highlight requests for instances
 	that haven't streamed in yet, then applying when they become available.
-	
+
 	Handles the Roblox quirk where highlights don't render over transparent
 	parts without a Humanoid present.
 ]]
 
 local RunService = game:GetService("RunService")
-local ReplicatedEvent = require(script.Parent.ReplicatedEvent)
+local ReplicatedEvent = require(script.Parent.Relay)
 local UpdateEvery = require(script.Parent.UpdateEvery)
 
 -- =================
@@ -22,10 +25,10 @@ local UpdateEvery = require(script.Parent.UpdateEvery)
 -- =================
 
 local events = {
-	apply = ReplicatedEvent.new("HighlightUtil_Apply", true),
-	animate = ReplicatedEvent.new("HighlightUtil_Animate", true),
-	remove = ReplicatedEvent.new("HighlightUtil_Remove", true),
-	clearAll = ReplicatedEvent.new("HighlightUtil_Clear", true),
+	apply = ReplicatedEvent.new("HighlightUtil_Apply"),
+	animate = ReplicatedEvent.new("HighlightUtil_Animate"),
+	remove = ReplicatedEvent.new("HighlightUtil_Remove"),
+	clearAll = ReplicatedEvent.new("HighlightUtil_Clear"),
 }
 
 
@@ -44,7 +47,6 @@ export type HighlightProperties = {
 
 local Config = {
 	DEFAULT_HIGHLIGHT_NAME = "Highlight",
-	REQUIRED_HIGHLIGHT_COUNT = 64,
 	ANIMATION_FREQUENCY = 0.75,
 	ANIMATION_MIN_TRANSPARENCY = 0.5,
 	ANIMATION_MAX_TRANSPARENCY = 0.75,
@@ -67,9 +69,25 @@ local Config = {
 -- =================
 -- CLIENT STATE
 -- =================
-local animatedHighlights: {Highlight} = {}
 local HighlightsFolder: Folder
-local HighlightPool: {Highlight} = {}
+
+-- One record per highlighted target, keyed by the target itself.
+--
+-- Keying by target rather than searching by Adornee is what lets removal know
+-- what this module put there. `insertedHumanoid` is the transparent-part
+-- workaround's Humanoid and only ever that one — a target that arrived with a
+-- Humanoid of its own must keep it, which is not something an Adornee lookup
+-- could tell us.
+type ActiveHighlight = {
+	highlight: Highlight,
+	insertedHumanoid: Humanoid?,
+	animated: boolean,
+	-- Fires when the target is destroyed or streams out, so a record never
+	-- outlives the thing it describes.
+	cleanup: RBXScriptConnection,
+}
+local activeHighlights: {[PVInstance]: ActiveHighlight} = {}
+
 -- Pending highlights for instances that haven't streamed in yet
 type PendingHighlight = {
 	action: "apply" | "animate",
@@ -79,27 +97,15 @@ type PendingHighlight = {
 }
 local pendingHighlights: {[Instance]: PendingHighlight} = {}
 
---\\ Initialize Highlight Pool in the client
 if RunService:IsClient() then
 	HighlightsFolder = workspace:FindFirstChild("Highlights") :: Folder or Instance.new("Folder")
 	HighlightsFolder.Name = "Highlights"
 	HighlightsFolder.Parent = workspace
-	
-	for _, child in HighlightsFolder:GetChildren() do
-		if child:IsA("Highlight") then
-			table.insert(HighlightPool, child)
-		else
-			child:Destroy()
-		end
-	end
 
-	local currentCount = #HighlightPool
-	for i = currentCount + 1, Config.REQUIRED_HIGHLIGHT_COUNT do
-		local highlight = Instance.new("Highlight")
-		highlight.Name = Config.DEFAULT_HIGHLIGHT_NAME
-		highlight.Adornee = nil
-		highlight.Parent = HighlightsFolder
-		table.insert(HighlightPool, highlight)
+	-- Anything left in here is from a previous life of this folder; highlights
+	-- are made on demand now and none should survive a rejoin.
+	for _, child in HighlightsFolder:GetChildren() do
+		child:Destroy()
 	end
 end
 
@@ -108,40 +114,28 @@ end
 -- CLIENT HELPERS
 -- =================
 
-local function findHighlightByTarget(target: PVInstance): Highlight?
-	for _, highlight in HighlightPool do
-		if highlight.Adornee == target then
-			return highlight
-		end
+--[[
+	Tears down whatever this module put on a target. A no-op for a target that
+	was never highlighted.
+
+	The inserted Humanoid is destroyed only when this module inserted it and it
+	is still parented where it was put. That check is the whole point of the
+	record: destroying whatever Humanoid the target happens to have takes out
+	the real one on any rig that came with its own, which leaves the rig limp.
+]]
+local function releaseHighlight(target: PVInstance)
+	local record = activeHighlights[target]
+	if not record then
+		return
 	end
-	return nil
-end
 
-local function findAvailableHighlight(): Highlight?
-	for _, highlight in HighlightPool do
-		if highlight.Adornee == nil then
-			return highlight
-		end
-	end
-	return nil
-end
+	activeHighlights[target] = nil
+	record.cleanup:Disconnect()
+	record.highlight:Destroy()
 
-local function resetHighlightProperties(highlight: Highlight)
-	highlight.Adornee = nil
-	highlight.Name = Config.DEFAULT_HIGHLIGHT_NAME
-	highlight:ResetPropertyToDefault('Archivable')
-	highlight:ResetPropertyToDefault('DepthMode')
-	highlight:ResetPropertyToDefault('Enabled')
-	highlight:ResetPropertyToDefault('FillColor')
-	highlight:ResetPropertyToDefault('FillTransparency')
-	highlight:ResetPropertyToDefault('OutlineTransparency')
-	highlight:ResetPropertyToDefault('OutlineColor')
-end
-
-local function removeFromAnimationList(highlight: Highlight)
-	local index = table.find(animatedHighlights, highlight)
-	if index then
-		table.remove(animatedHighlights, index)
+	local humanoid = record.insertedHumanoid
+	if humanoid then
+		humanoid:Destroy()
 	end
 end
 
@@ -210,17 +204,47 @@ local function queuePending(target: Instance, action: "apply" | "animate", prope
 end
 
 
-local function applyHighlight(target: PVInstance, highlightProperties: HighlightProperties?): Highlight?
-	local highlight = findHighlightByTarget(target) or findAvailableHighlight()
+local function createHighlight(target: PVInstance): ActiveHighlight
+	local highlight = Instance.new("Highlight")
+	highlight.Name = Config.DEFAULT_HIGHLIGHT_NAME
+	highlight.Adornee = target
 
-	if not highlight then
-		warn("[HighlightUtil] All highlights are in use!")
-		return nil
+	local insertedHumanoid: Humanoid? = nil
+	if needsHumanoid(target) then
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Parent = target
+		insertedHumanoid = humanoid
 	end
 
-	if highlight.Adornee ~= target then
-		resetHighlightProperties(highlight)
-	end
+	local record: ActiveHighlight = {
+		highlight = highlight,
+		insertedHumanoid = insertedHumanoid,
+		animated = false,
+		cleanup = target.Destroying:Connect(function()
+			releaseHighlight(target)
+		end),
+	}
+	activeHighlights[target] = record
+
+	-- Into the folder rather than the target, so nothing is injected into
+	-- gameplay models.
+	highlight.Parent = HighlightsFolder
+
+	return record
+end
+
+--[[
+	Puts a highlight on a target, or updates the one already there.
+
+	Properties are merged rather than reset, so re-applying with a partial table
+	changes only what it names. That is what lets a caller recolour a highlight
+	mid-flash without restating every field.
+
+	@return The target's record, for callers that need to keep working with it.
+]]
+local function applyHighlight(target: PVInstance, highlightProperties: HighlightProperties?): ActiveHighlight
+	local record = activeHighlights[target] or createHighlight(target)
+	local highlight = record.highlight
 
 	if highlightProperties then
 		if highlightProperties.name then
@@ -243,13 +267,7 @@ local function applyHighlight(target: PVInstance, highlightProperties: Highlight
 		end
 	end
 
-	highlight.Adornee = target
-
-	if needsHumanoid(target) then
-		Instance.new("Humanoid", target)
-	end
-
-	return highlight
+	return record
 end
 
 
@@ -279,7 +297,9 @@ HighlightUtil.prefabs = prefabs
 HighlightUtil.events = events
 
 
-function HighlightUtil.applyHighlight(target: PVInstance, properties: HighlightProperties?, players: {Player}?)
+-- On the client, returns the managed Highlight for caller-owned animation.
+-- Server calls only dispatch the request and cannot return a client instance.
+function HighlightUtil.applyHighlight(target: PVInstance, properties: HighlightProperties?, players: {Player}?): Highlight?
 	if RunService:IsServer() then
 		if players then
 			events.apply:FireSome(players, target, properties)
@@ -287,7 +307,7 @@ function HighlightUtil.applyHighlight(target: PVInstance, properties: HighlightP
 			events.apply:Fire(target, properties)
 		end
 	else
-		applyHighlight(target, properties)
+		return applyHighlight(target, properties).highlight
 	end
 end
 
@@ -299,13 +319,7 @@ function HighlightUtil.animateHighlight(target: PVInstance, properties: Highligh
 			events.animate:Fire(target, properties)
 		end
 	else
-		local highlight = applyHighlight(target, properties)
-		if not highlight then
-			return
-		end
-
-		removeFromAnimationList(highlight)
-		table.insert(animatedHighlights, highlight)
+		applyHighlight(target, properties).animated = true
 	end
 end
 
@@ -317,29 +331,13 @@ function HighlightUtil.removeHighlight(target: PVInstance, players: {Player}?)
 			events.remove:Fire(target)
 		end
 	else
-		local targetInstance = nil
-		local highlight = nil
-		if target:IsA("Highlight") then
-			targetInstance = target.Adornee
-			highlight = target
-		elseif target:IsA("PVInstance") then
-			highlight = findHighlightByTarget(target)
-			if highlight then
-				targetInstance = highlight.Adornee
-			end
-		end
-
-		if highlight then
-			removeFromAnimationList(highlight)
-			resetHighlightProperties(highlight)
-			highlight.Name = Config.DEFAULT_HIGHLIGHT_NAME
-		end
-
-		if targetInstance and targetInstance:IsA('Model') then
-			local humanoid = targetInstance:FindFirstChildOfClass("Humanoid")
-			if humanoid then
-				humanoid:Destroy()
-			end
+		-- A Highlight is accepted as well as a target, so a caller holding the
+		-- instance does not have to remember what it adorns.
+		local targetInstance = if target:IsA("Highlight")
+			then (target :: Highlight).Adornee
+			else target
+		if targetInstance then
+			releaseHighlight(targetInstance :: PVInstance)
 		end
 	end
 end
@@ -353,12 +351,9 @@ function HighlightUtil.clearAllHighlights(players: {Player}?)
 			events.clearAll:Fire()
 		end
 	else
-		for _, highlight in HighlightPool do
-			highlight.Adornee = nil
-			highlight.Name = Config.DEFAULT_HIGHLIGHT_NAME
-			resetHighlightProperties(highlight)
+		for activeTarget in activeHighlights do
+			releaseHighlight(activeTarget)
 		end
-		table.clear(animatedHighlights)
 
 		-- Clear all pending
 		for _, pending in pendingHighlights do
@@ -368,6 +363,11 @@ function HighlightUtil.clearAllHighlights(players: {Player}?)
 	end
 end
 
+--! Aspecky: I think pending highlights is trying to solve a problem
+--! that will rarely happen at the cost of, what could be, a substancial
+--! amount of resources, it's listening to every descendant at all times.
+--! What if the instance never gets streamed as well?
+--! KISS says to just remove the pending feature.
 
 -- =================
 -- CLIENT INITIALIZATION
@@ -452,7 +452,7 @@ if RunService:IsClient() then
 	-- =================
 
 	UpdateEvery(25).hertz("PreRender", function(_dt)
-		if #animatedHighlights == 0 then
+		if next(activeHighlights) == nil then
 			return
 		end
 
@@ -464,12 +464,9 @@ if RunService:IsClient() then
 			Config.ANIMATION_MAX_TRANSPARENCY
 		)
 
-		for i = #animatedHighlights, 1, -1 do
-			local highlight = animatedHighlights[i]
-			if highlight.Adornee then
-				highlight.FillTransparency = transparency
-			else
-				table.remove(animatedHighlights, i)
+		for _, record in activeHighlights do
+			if record.animated then
+				record.highlight.FillTransparency = transparency
 			end
 		end
 	end)

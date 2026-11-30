@@ -1,9 +1,19 @@
---!strict
-local RunService = game:GetService('RunService')
-local ReplicatedStorage = game:GetService('ReplicatedStorage')
-local ServerStorage = game:GetService('ServerStorage')
+--[[
+	FAH (Shared)
+	============
+	Author: Clueless_Dev (1761758398)
+	Updated: 10/05/26
 
-local Module = {
+	Fetch Assets Here keeps canonical asset templates in ServerStorage and
+	replicates only selected prefabs to clients. It also supports querying
+	server-only asset metadata without cloning or replicating the full assets.
+]]
+
+const RunService        = game:GetService('RunService')
+const ReplicatedStorage = game:GetService('ReplicatedStorage')
+const ServerStorage     = game:GetService('ServerStorage')
+
+const Module = {
 	assetIds = {} :: { string },
 }
 
@@ -33,50 +43,217 @@ local Module = {
 		- Falls back to `instance.Name` if none are found.
 ]=]
 
+export type QueryRow = {
+	properties : {[string]: any},
+	attributes : {[string]: any},
+	tags       : {[string]: boolean},
+}
 
-local assetPool = ReplicatedStorage:FindFirstChild('__AssetPool__') :: Folder?
-if not assetPool then
-	assetPool = Instance.new('Folder')
-	assetPool.Name = '__AssetPool__'
-	assetPool.Parent = ReplicatedStorage
+export type QueryResult = {[string]: QueryRow}
+
+const function getOrCreateFolder(parent: Instance, name: string): Folder
+	const existing = parent:FindFirstChild(name)
+	if existing then
+		assert(existing:IsA('Folder'), `FAH expected "{name}" to be a Folder`)
+		return existing
+	end
+
+	const folder = Instance.new('Folder')
+	folder.Name = name
+	folder.Parent = parent
+	return folder
 end
 
-local assetRequested = script:FindFirstChild('AssetRequested')
-if not assetRequested then
-	assetRequested = Instance.new("RemoteEvent")
-	assetRequested.Name = 'AssetRequested'
-	assetRequested.Parent = script 
+const function getOrCreateRemoteEvent(name: string): RemoteEvent
+	const existing = script:FindFirstChild(name)
+	if existing then
+		assert(existing:IsA('RemoteEvent'), `FAH expected "{name}" to be a RemoteEvent`)
+		return existing
+	end
+
+	const remote = Instance.new('RemoteEvent')
+	remote.Name = name
+	remote.Parent = script
+	return remote
 end
 
-local poolAssets = script:FindFirstChild('PoolAssets')
-if not poolAssets then
-	poolAssets = Instance.new("RemoteEvent")
-	poolAssets.Name = 'PoolAssets'
-	poolAssets.Parent = script 
+const function getOrCreateRemoteFunction(name: string): RemoteFunction
+	const existing = script:FindFirstChild(name)
+	if existing then
+		assert(existing:IsA('RemoteFunction'), `FAH expected "{name}" to be a RemoteFunction`)
+		return existing
+	end
+
+	const remote = Instance.new('RemoteFunction')
+	remote.Name = name
+	remote.Parent = script
+	return remote
 end
+
+const assetPool = getOrCreateFolder(ReplicatedStorage, '__AssetPool__')
+const assetRequested = getOrCreateRemoteEvent('AssetRequested')
+const poolAssets = getOrCreateRemoteEvent('PoolAssets')
+const assetQuery = if RunService:IsServer()
+	then getOrCreateRemoteFunction('AssetQuery')
+	else script:WaitForChild('AssetQuery') :: RemoteFunction
 
 local assetRegister: Folder? = nil
 
-local function safeIndex(container: Instance?, name: string): Instance?
+const function safeIndex(container: Instance?, name: string): Instance?
 	if not container then
 		return nil
 	end
-	local ok, result = xpcall(function()
-		return (container :: any)[name]
+	const ok, result = xpcall(function()
+		const indexedContainer = container :: any
+		return indexedContainer[name]
 	end, function()
 		return nil
 	end)
 	return ok and result or nil
 end
 
-local function getAssetId(instance: Instance): string
+const function getAssetId(instance: Instance): string
 	for _, key in Module.assetIds do
-		local value = instance:GetAttribute(key)
+		const value = instance:GetAttribute(key)
 		if type(value) == 'string' then
 			return value
 		end
 	end
 	return instance.Name
+end
+
+const function isEmptyQuery(properties: { string }, attributes: { string }, tags: { string }): boolean
+	return #properties == 0 and #attributes == 0 and #tags == 0
+end
+
+const function readProperty(instance: Instance, propertyName: string): (boolean, any)
+	return pcall(function()
+		const readableInstance = instance :: any
+		return readableInstance[propertyName]
+	end)
+end
+
+const function buildMatchId(root: Instance, instance: Instance): string
+	const segments: { string } = {}
+	local current: Instance? = instance
+
+	while current and current ~= root do
+		table.insert(segments, 1, current.Name)
+		current = current.Parent
+	end
+
+	return table.concat(segments, '/')
+end
+
+const function getUniqueMatchId(baseId: string, results: QueryResult, collisionCounts: {[string]: number}): string
+	if not results[baseId] then
+		collisionCounts[baseId] = 1
+		return baseId
+	end
+
+	const count = (collisionCounts[baseId] or 1) + 1
+	collisionCounts[baseId] = count
+	return `{baseId}[{count}]`
+end
+
+const function buildQueryRow(instance: Instance, properties: { string }, attributes: { string }, tags: { string }): QueryRow
+	const propertyValues: {[string]: any} = {}
+	const attributeValues: {[string]: any} = {}
+	const tagValues: {[string]: boolean} = {}
+
+	for _, propertyName in properties do
+		const ok, value = readProperty(instance, propertyName)
+		if not ok then
+			warn(`FAH.query: failed to read property "{propertyName}" from "{instance:GetFullName()}"`)
+			continue
+		end
+		propertyValues[propertyName] = value
+	end
+
+	for _, attributeName in attributes do
+		attributeValues[attributeName] = instance:GetAttribute(attributeName)
+	end
+
+	for _, tagName in tags do
+		tagValues[tagName] = instance:HasTag(tagName)
+	end
+
+	return {
+		properties = propertyValues,
+		attributes = attributeValues,
+		tags       = tagValues,
+	}
+end
+
+const function queryRegistry(selector: string, properties: { string }, attributes: { string }, tags: { string }): QueryResult
+	if selector == '' then
+		warn('FAH.query: selector must not be empty')
+		return {}
+	end
+	if isEmptyQuery(properties, attributes, tags) then
+		warn('FAH.query: properties, attributes, and tags were all empty')
+		return {}
+	end
+
+	const registry = assetRegister
+	if not registry then
+		warn('FAH.query: assetRegister folder is not available')
+		return {}
+	end
+
+	const ok, matches = pcall(function()
+		return (registry :: any):QueryDescendants(selector) :: { Instance }
+	end)
+	if not ok then
+		warn(`FAH.query: selector "{selector}" failed`)
+		return {}
+	end
+
+	const results: QueryResult = {}
+	const collisionCounts: {[string]: number} = {}
+
+	for _, instance in matches :: { Instance } do
+		const baseId = buildMatchId(registry, instance)
+		const matchId = getUniqueMatchId(baseId, results, collisionCounts)
+		results[matchId] = buildQueryRow(instance, properties, attributes, tags)
+	end
+
+	return results
+end
+
+--[=[
+	query(selector, properties, attributes, tags)
+
+	Queries canonical server asset templates without cloning or replicating
+	the assets. The selector is passed to QueryDescendants against the server
+	registry, then each match returns only the requested data.
+
+	Client calls invoke the FAH-owned remote function and receive the same
+	datastore-friendly table shape as server calls.
+
+	Parameters:
+		selector   - QueryDescendants selector string.
+		properties - property names to read from each matched instance.
+		attributes - attribute names to read from each matched instance.
+		tags       - tag names to test on each matched instance.
+
+	Returns:
+		{ [matchId] = { properties = {}, attributes = {}, tags = {} } }
+]=]
+function Module.query(selector: string, properties: { string }, attributes: { string }, tags: { string }): QueryResult
+	if RunService:IsClient() then
+		if selector == '' then
+			warn('FAH.query: selector must not be empty')
+			return {}
+		end
+		if isEmptyQuery(properties, attributes, tags) then
+			warn('FAH.query: properties, attributes, and tags were all empty')
+			return {}
+		end
+		return assetQuery:InvokeServer(selector, properties, attributes, tags) :: QueryResult
+	end
+
+	return queryRegistry(selector, properties, attributes, tags)
 end
 
 --[=[
@@ -105,13 +282,13 @@ function Module.registerAsset(asset: Instance, consumeAsset: boolean?)
 		return
 	end
 
-	local assetId = getAssetId(asset)
-	local existing = safeIndex(assetRegister, assetId)
+	const assetId = getAssetId(asset)
+	const existing = safeIndex(assetRegister, assetId)
 	if existing then
 		return
 	end
 
-	local toStore = consumeAsset and asset or asset:Clone()
+	const toStore = consumeAsset and asset or asset:Clone()
 	toStore.Name = assetId
 	toStore.Parent = assetRegister
 end
@@ -143,22 +320,22 @@ function Module.replicateAsset(assetOrAssetId: any): Instance?
 		return nil
 	end
 
-	local assetId = if typeof(assetOrAssetId) == 'Instance'
+	const assetId = if typeof(assetOrAssetId) == 'Instance'
 		then getAssetId(assetOrAssetId :: Instance)
 		else (assetOrAssetId :: string)
 
-	local replicated = safeIndex(assetPool, assetId)
+	const replicated = safeIndex(assetPool, assetId)
 	if replicated then
 		return replicated
 	end
 
-	local registered = safeIndex(assetRegister, assetId)
+	const registered = safeIndex(assetRegister, assetId)
 	if not registered then
 		warn(`FAH.replicateAsset: asset "{assetId}" is not registered`)
 		return nil
 	end
 
-	local template = registered:Clone()
+	const template = registered:Clone()
 	template.Name = assetId
 	template.Parent = assetPool
 
@@ -202,23 +379,23 @@ function Module.refresh(assetOrAssetId: any, replicateIfNot: true?): Instance?
 		return nil
 	end
 
-	local assetId = if typeof(assetOrAssetId) == 'Instance'
+	const assetId = if typeof(assetOrAssetId) == 'Instance'
 		then getAssetId(assetOrAssetId :: Instance)
 		else (assetOrAssetId :: string)
 
-	local registered = safeIndex(assetRegister, assetId)
+	const registered = safeIndex(assetRegister, assetId)
 	if not registered then
 		warn(`FAH.refresh: asset "{assetId}" is not registered`)
 		return nil
 	end
 
-	local replicated = safeIndex(assetPool, assetId)
+	const replicated = safeIndex(assetPool, assetId)
 	if not replicated and not replicateIfNot then
 		return nil
 	end
 	
 	--\\ parent first, then destroy to avoid the prefab not being there when gotten
-	local template = registered:Clone()
+	const template = registered:Clone()
 	template.Name = assetId
 	template.Parent = assetPool
 	
@@ -263,7 +440,7 @@ end
 		The prefab instance, or nil if unavailable.
 ]=]
 function Module.getPrefab(assetOrAssetId: any, sourceFromRegistry: true?, timeout: number?): Instance?
-	local assetId = if typeof(assetOrAssetId) == 'Instance'
+	const assetId = if typeof(assetOrAssetId) == 'Instance'
 		then getAssetId(assetOrAssetId :: Instance)
 		else (assetOrAssetId :: string)
 
@@ -279,7 +456,7 @@ function Module.getPrefab(assetOrAssetId: any, sourceFromRegistry: true?, timeou
 			return nil
 		end
 
-		local registered = safeIndex(assetRegister, assetId)
+		const registered = safeIndex(assetRegister, assetId)
 		if not registered then
 			warn(`FAH.getPrefab: asset "{assetId}" is not registered`)
 			return nil
@@ -295,12 +472,12 @@ function Module.getPrefab(assetOrAssetId: any, sourceFromRegistry: true?, timeou
 	end
 
 	if RunService:IsServer() then
-		local replicated = safeIndex(assetPool, assetId)
+		const replicated = safeIndex(assetPool, assetId)
 		return replicated or Module.replicateAsset(assetId)
 	end
 
-	local waitTime = if timeout ~= nil then timeout else 10
-	local replicated = if waitTime > 0
+	const waitTime = if timeout ~= nil then timeout else 10
+	const replicated = if waitTime > 0
 		then assetPool:WaitForChild(assetId, waitTime)
 		else safeIndex(assetPool, assetId)
 
@@ -335,8 +512,13 @@ end
 		A new clone instance, or nil if unavailable.
 ]=]
 function Module.clonePrefab(assetOrAssetId: any, sourceFromRegistry: true?, timeout: number?): Instance?
-	local prefab = Module.getPrefab(assetOrAssetId, sourceFromRegistry, timeout)
+	const assetId = if typeof(assetOrAssetId) == 'Instance'
+		then getAssetId(assetOrAssetId :: Instance)
+		else (assetOrAssetId :: string)
+
+	const prefab = Module.getPrefab(assetOrAssetId, sourceFromRegistry, timeout)
 	if not prefab then
+		warn(`FAH.clonePrefab: no prefab available for "{assetId}"`)
 		return nil
 	end
 	return prefab:Clone()
@@ -344,7 +526,7 @@ end
 
 
 function Module.isAssetRegistered(assetOrAssetId: any): boolean
-	local assetId = if typeof(assetOrAssetId) == 'Instance'
+	const assetId = if typeof(assetOrAssetId) == 'Instance'
 		then getAssetId(assetOrAssetId :: Instance)
 		else (assetOrAssetId :: string)
 	
@@ -357,11 +539,9 @@ end
 
 -- bootstrap registry
 if RunService:IsServer() then
-	assetRegister = ServerStorage:FindFirstChild('__assetRegister__') :: Folder?
-	if not assetRegister then
-		assetRegister = Instance.new('Folder')
-		assetRegister.Name = '__assetRegister__'
-		assetRegister.Parent = ServerStorage
+	assetRegister = getOrCreateFolder(ServerStorage, '__assetRegister__')
+	assetQuery.OnServerInvoke = function(_player: Player, selector: string, properties: { string }, attributes: { string }, tags: { string })
+		return queryRegistry(selector, properties, attributes, tags)
 	end
 end
 

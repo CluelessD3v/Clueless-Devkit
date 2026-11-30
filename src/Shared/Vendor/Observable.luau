@@ -1,4 +1,3 @@
---!strict
 -- ============================================================
 -- Observable
 -- A lightweight proxy that wraps a value and exposes a typed

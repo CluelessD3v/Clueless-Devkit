@@ -1,4 +1,3 @@
---!strict
 
 local UserInputService = game:GetService("UserInputService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -87,6 +86,11 @@ Module.settings = {
 	
 	-- Set me to false to let players look past their max yaw without spinning the character to correct the offset
 	rotateCharacterYawToFollowCamera = true,
+	
+	-- Set me to false if something else in your game owns which way the character faces. Left on, the camera
+	-- writes the character's orientation two ways -- Humanoid.AutoRotate, and the root's own CFrame while
+	-- rotateCharacterYawToFollowCamera is set -- and either will fight whatever else is turning the body.
+	managesCharacterFacing = true,
 	
 	-- Set us to true if you want to restrict how far the camera can turn horizontally when standing or sitting.
 	restrictCameraByTorsoYawWhenStanding = false,

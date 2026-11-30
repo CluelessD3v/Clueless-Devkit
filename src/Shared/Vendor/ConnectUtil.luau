@@ -1,4 +1,3 @@
---!strict
 
 local CollectionService = game:GetService 'CollectionService'
 local Players = game:GetService 'Players'
@@ -7,6 +6,14 @@ local StarterPlayer = game:GetService 'StarterPlayer'
 local StarterCharacter = StarterPlayer:FindFirstChild 'StarterCharacter'
 
 export type Table = { [any]: any }
+export type Source<T> = {
+	get: () -> T,
+	changed: (handler: (current: T, previous: T) -> ()) -> any,
+}
+export type Observable<T> = {
+	Value: T,
+	Changed: { Connect: (any, (T, T?) -> ()) -> any },
+}
 
 local Module = {}
 
@@ -222,6 +229,8 @@ end
 
 --[=[
 	Calls `added` when a player is added, and calls `removing` when a player is removing.
+	Players already in the game are each handed to `added` in their own thread, the same
+	as `PlayerAdded` would, so a yielding `added` holds up neither the caller nor the rest.
 	If `added` is specified, returns the `PlayerAdded` connection as the first return value.
 	If `removing` is specified, returns the `PlayerRemoving` connection as the second return value.
 ]=]
@@ -235,8 +244,7 @@ function Module.player(added: (Player) -> ()?, removing: (Player) -> ()?): (RBXS
 	if added then
 		addedConnection = Players.PlayerAdded:Connect(added)
 		for _, player in Players:GetPlayers() do
-			print(player)
-			added(player)
+			task.spawn(added, player)
 		end
 	end
 
@@ -379,15 +387,18 @@ function Module.humanoid(
 	local diedConnection: RBXScriptConnection?, removedConnection: RBXScriptConnection?
 	if removing then
 		diedConnection = humanoid.Died:Once(function()
-			(removedConnection :: RBXScriptConnection):Disconnect()
+			const activeRemovedConnection = removedConnection :: RBXScriptConnection
+			activeRemovedConnection:Disconnect()
 			removing(humanoid, character, player)
 		end)
 
 		--? Not using the parent parameter because humanoid.Parent == workspace.My_Character, but parent == workspace. Terrible, I don't know why this happens.
 		removedConnection = humanoid.AncestryChanged:Connect(function()
 			if humanoid.Parent ~= character then
-				(diedConnection :: RBXScriptConnection):Disconnect();
-				(removedConnection :: RBXScriptConnection):Disconnect()
+				const activeDiedConnection = diedConnection :: RBXScriptConnection
+				const activeRemovedConnection = removedConnection :: RBXScriptConnection
+				activeDiedConnection:Disconnect()
+				activeRemovedConnection:Disconnect()
 				removing(humanoid, character, player)
 			end
 		end)
@@ -529,9 +540,10 @@ end
 	The callback is called with the current value immediately (passing the current value for the old one), unless `skip` is set to true.
 ]=]
 function Module.propertyChanged<T>(instance: Instance, property: string, callback: (new: T, old: T) -> (), skip: boolean?)
-	local old = (instance :: any)[property] :: T
+	const instanceProperties = instance :: any
+	local old = instanceProperties[property] :: T
 	local connection = instance:GetPropertyChangedSignal(property):Connect(function()
-		local new = (instance :: any)[property] :: T
+		local new = instanceProperties[property] :: T
 		callback(new, old)
 		old = new
 	end)
@@ -613,6 +625,23 @@ function Module.valueChanged<T>(instance: ValueBase, callback: (new: T, old: T) 
 end
 
 --[=[
+	Listens for a generic source changing.
+	The source must expose `get()` for the current value and `changed(callback)` for future transitions.
+	The callback is called with the current value immediately (passing the current value for the old one), unless `skip` is set to true.
+]=]
+function Module.sourceChanged<T>(source: Source<T>, callback: (new: T, old: T) -> (), skip: boolean?)
+	const cleanup = source.changed(callback)
+	assert(cleanup ~= nil, '[ConnectUtil] source.changed must return a bin-compatible cleanup')
+
+	if not skip then
+		const current = source.get()
+		callback(current, current)
+	end
+
+	return cleanup
+end
+
+--[=[
 	Disconnects the connection.
 ]=]
 local function disconnect(connection: any)
@@ -620,12 +649,15 @@ local function disconnect(connection: any)
 		typeof(connection) == 'RBXScriptConnection'
 		or type(connection) == 'table' and type(connection.Disconnect) == 'function'
 	then
-		(connection :: RBXScriptConnection):Disconnect()
+		const disconnectableConnection = connection :: RBXScriptConnection
+		disconnectableConnection:Disconnect()
 	elseif typeof(connection) == 'thread' then
 		if connection == coroutine.running() then
 			task.defer(task.cancel, connection)
 		else
-			task.cancel(connection)
+			pcall(function()
+				task.cancel(connection)
+			end)
 		end
 	elseif typeof(connection) == 'Instance' then
 		if connection:IsA 'Tween' then
@@ -674,7 +706,12 @@ function Module.cleanKeys(connections: Table, ...: any)
 	-- However, don't give the `connections` table an indexer of `[T]`, since that screws with
 	-- the type inference of tables passed to this function
 
-	for _, key: any in table.pack(...) do
+	-- Walked by index rather than iterated: table.pack also carries an `n` field,
+	-- and generalized iteration hands that count over as if it were a key, which
+	-- cleans whatever the caller happens to be holding at that array position.
+	const keys = table.pack(...)
+	for index = 1, keys.n do
+		const key: any = keys[index]
 		local connection = connections[key]
 		if type(connection) == 'table' and type(connection.Disconnect) ~= 'function' then
 			Module.clean(connection)
@@ -691,8 +728,10 @@ end
 ]=]
 function Module.emptyKeys(connections: Table, ...: any)
 	Module.cleanKeys(connections, ...)
-	for _, key: any in table.pack(...) do
-		connections[key] = nil
+
+	const keys = table.pack(...)
+	for index = 1, keys.n do
+		connections[keys[index]] = nil
 	end
 end
 
@@ -731,11 +770,11 @@ end
 	The callback is called immediately with the current value (passing nil for old), unless `skip` is true.
 ]=]
 function Module.observableChanged<T>(
-	observable: { Value: T, Changed: { Connect: (any, (T, T?) -> ()) -> any } },
+	observable: Observable<T>,
 	callback:   (new: T, old: T?) -> (),
 	skip:       boolean?
 )
-	local conn = observable.Changed:Connect(function(new: T, old: T?)
+	const conn = observable.Changed:Connect(function(new: T, old: T?)
 		callback(new, old)
 	end)
 	if not skip then
@@ -745,36 +784,14 @@ function Module.observableChanged<T>(
 end
 
 --[=[
-	Convenience wrapper around `observableChanged` that also creates a nested connection table.
-	The callback receives the bin as the first argument, followed by the new and old values.
-	The returned function empties the internal connection table when you're done.
+	Observes a generic source and passes a fresh cleanup bin to every transition.
+	This is for callbacks that create per-state connections, tasks, animations, or other lifecycle.
 ]=]
-function Module.wrapObservableChanged<T>(
-	observable: { Value: T, Changed: { Connect: (any, (T, T?) -> ()) -> any } },
-	callback:   (bin: { any }, new: T, old: T?) -> ()
-)
-	local bin      = {}
-	local stateBin = Module.nest(bin)
-	table.insert(bin, Module.observableChanged(observable, function(curr, prev)
-		callback(stateBin, curr, prev)
-	end))
-	return function()
-		Module.empty(bin)
-	end
-end
-
-
---[=[
-	Convenience wrapper around `valueChanged` that also creates a nested connection table.
-	Use this to reduce boilerplate when you want per-change state scoped to a value change:
-		it internally calls `nest` and `valueChanged`, then passes the nested table as the
-		first argument to `callback`, followed by the new and old values.
-	The returned function empties the internal connection table when you're done.
-]=]
-function Module.wrapValueChanged<T>(objectValue: ValueBase, callback: (bin: {any}, new: T, old: T) -> ())
-	local bin = {}
-	local stateBin = Module.nest(bin)
-	table.insert(bin, Module.valueChanged(objectValue, function(curr, prev)
+function Module.observeSource<T>(source: Source<T>, callback: (bin: { any }, new: T, old: T) -> ())
+	const bin = {}
+	const stateBin = Module.nest(bin)
+	table.insert(bin, Module.sourceChanged(source, function(curr: T, prev: T)
+		Module.empty(stateBin)
 		callback(stateBin, curr, prev)
 	end))
 
@@ -783,18 +800,49 @@ function Module.wrapValueChanged<T>(objectValue: ValueBase, callback: (bin: {any
 	end
 end
 
+--[=[
+	Observes a ValueObject and passes a fresh cleanup bin to every value change.
+	This is for callbacks that create per-state connections, tasks, animations, or other lifecycle.
+]=]
+function Module.observeValue<T>(objectValue: ValueBase, callback: (bin: { any }, new: T, old: T) -> ())
+	const bin = {}
+	const stateBin = Module.nest(bin)
+	table.insert(bin, Module.valueChanged(objectValue, function(curr: T, prev: T)
+		Module.empty(stateBin)
+		callback(stateBin, curr, prev)
+	end))
+
+	return function()
+		Module.empty(bin)
+	end
+end
 
 --[=[
-	Convenience wrapper around `attributeChanged` that also creates a nested connection table.
-	Use this to reduce boilerplate when you want per-change state scoped to an attribute change:
-		it internally calls `nest` and `attributeChanged`, then passes the nested table as the
-		first argument to `callback`, followed by the new and old values.
-	The returned function empties the internal connection table when you're done.
+	Observes an Instance attribute and passes a fresh cleanup bin to every attribute change.
+	This is for callbacks that create per-state connections, tasks, animations, or other lifecycle.
 ]=]
-function Module.wrapAttributeChanged<T>(instance: Instance, attribute: string, callback: (bin: {any}, new: T, old: T) -> ())
-	local bin = {}
-	local stateBin = Module.nest(bin)
-	table.insert(bin, Module.attributeChanged(instance, attribute, function(curr, prev)
+function Module.observeAttribute<T>(instance: Instance, attribute: string, callback: (bin: { any }, new: T, old: T) -> ())
+	const bin = {}
+	const stateBin = Module.nest(bin)
+	table.insert(bin, Module.attributeChanged(instance, attribute, function(curr: T, prev: T)
+		Module.empty(stateBin)
+		callback(stateBin, curr, prev)
+	end))
+
+	return function()
+		Module.empty(bin)
+	end
+end
+
+--[=[
+	Observes a duck-typed Observable and passes a fresh cleanup bin to every value change.
+	This is the Observable shorthand for the same scoped-bin observer pattern.
+]=]
+function Module.observeObservable<T>(observable: Observable<T>, callback: (bin: { any }, new: T, old: T?) -> ())
+	const bin = {}
+	const stateBin = Module.nest(bin)
+	table.insert(bin, Module.observableChanged(observable, function(curr: T, prev: T?)
+		Module.empty(stateBin)
 		callback(stateBin, curr, prev)
 	end))
 

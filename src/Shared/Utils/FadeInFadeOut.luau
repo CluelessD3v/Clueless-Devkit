@@ -14,7 +14,7 @@
 local Players           = game:GetService('Players')
 local ReplicatedStorage = game:GetService('ReplicatedStorage')
 
-local View = require(ReplicatedStorage.Utils.View)
+local View        = require(ReplicatedStorage.Vendor.View)
 local TweenUtil   = require(ReplicatedStorage.Vendor.TweenUtil)
 
 local FADE_DURATION = 0.5
@@ -24,7 +24,7 @@ local activeGui: ScreenGui? = nil
 
 local FadeInFadeOut = View.new('FadeInFadeOut', {
 
-	onMount = function(_self: View.View)
+	onMount = function(_self: View.BaseViewController)
 		local gui        = Instance.new('ScreenGui')
 		gui.Name         = 'FadeInFadeOut'
 		gui.DisplayOrder = 999
@@ -43,7 +43,7 @@ local FadeInFadeOut = View.new('FadeInFadeOut', {
 		activeGui  = gui
 	end,
 
-	onDismount = function(_self: View.View)
+	onDismount = function(_self: View.BaseViewController)
 		local gui = activeGui
 		activeGui = nil
 		if not gui then return end
@@ -60,7 +60,7 @@ local FadeInFadeOut = View.new('FadeInFadeOut', {
 		end)
 		tween:Play()
 	end,
-})
+}) :: View.ViewController<{ FADE_DURATION: number }>
 
 FadeInFadeOut.FADE_DURATION = FADE_DURATION
 

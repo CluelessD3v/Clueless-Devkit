@@ -20,7 +20,7 @@ function DebugVisualize.raycast(origin: Vector3, direction: Vector3, stopOnHit: 
 
 	local dirVec = endPoint - origin
 	local len = dirVec.Magnitude
-	segment.Size = Vector3.new(0.2, 0.2, len) -- thin cylinder-like bar
+	segment.Size = Vector3.new(0.1, 0.1, len) -- thin cylinder-like bar
 	segment.CFrame = CFrame.lookAt(origin + dirVec * 0.5, endPoint)
 	segment.Parent = workspace
 
@@ -37,6 +37,7 @@ function DebugVisualize.part(properties: {[string]: any}?): Part
 	part.CanTouch = false
 	part.CanQuery = false
 	part.Material = Enum.Material.Neon
+	part.Transparency = 0.5
 	part.Color = Color3.fromRGB(255, 0, 0)
 	part.Size = Vector3.one
 	part.Parent = properties.Parent or workspace
