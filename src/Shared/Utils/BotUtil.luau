@@ -9,9 +9,9 @@
 ]]
 const ReplicatedStorage = game:GetService('ReplicatedStorage')
 
-const CommonsTypes = require(ReplicatedStorage.CommonsLib.CommonsTypes)
+const Devkit       = require(ReplicatedStorage.Devkit)
 const Constants    = require(ReplicatedStorage.Constants)
-const FAH          = require(ReplicatedStorage.Vendor.FAH)
+const FAH          = Devkit.FAH
 
 type ColorNamePair = { color: Color3, name: string }
 
@@ -36,14 +36,14 @@ const PALETTE: { ColorNamePair } = {
 
 const BotUtil = {}
 
-function BotUtil.spawnBots(n: number): { CommonsTypes.BaseR15Rig }
+function BotUtil.spawnBots(n: number): { Devkit.BaseR15Rig }
 	if n <= 0 then return {} end
 
 	const shuffled = table.clone(PALETTE)
 	Random.new():Shuffle(shuffled)
 
 	const count = math.min(n, #shuffled)
-	const bots: { CommonsTypes.BaseR15Rig } = {}
+	const bots: { Devkit.BaseR15Rig } = {}
 
 	for i = 1, count do
 		const pair = shuffled[i]
@@ -51,7 +51,7 @@ function BotUtil.spawnBots(n: number): { CommonsTypes.BaseR15Rig }
 		const botInstance = FAH.clonePrefab('Bot')
 		assert(botInstance, `BotUtil.spawnBots: no FAH prefab "Bot"`)
 
-		const bot = botInstance :: CommonsTypes.BaseR15Rig
+		const bot = botInstance :: Devkit.BaseR15Rig
 		bot.Name = pair.name
 
 		const upperTorso = bot:FindFirstChild('UpperTorso') :: BasePart?

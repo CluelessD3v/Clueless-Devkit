@@ -45,7 +45,8 @@ const ReplicatedStorage = game:GetService("ReplicatedStorage")
 const RunService        = game:GetService("RunService")
 const TweenService      = game:GetService("TweenService")
 
-const SpringInstance = require(ReplicatedStorage.Vendor.SpringInstance)
+const Devkit = require(ReplicatedStorage.Devkit)
+const SpringInstance = Devkit.SpringInstance
 
 export type Cleanup = () -> ()
 export type PropertyTable = { [string]: any }
