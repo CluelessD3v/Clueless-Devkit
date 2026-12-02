@@ -17,7 +17,7 @@ The game has three server-driven phases — `lobby`, `match`, and `matchEnd` —
 
 ## Bootstrapper
 
-`CoreLib.bootstrapModules` is the standard entry point for loading a group of related systems. It runs modules through two phases:
+`Devkit.bootstrap` is the standard entry point for loading a group of related systems. It runs modules through two phases:
 
 1. **Require phase** — every module is `require`d in order. Top-level code executes here. This is sufficient for most setup work.
 2. **`onReady` phase** — after *all* modules have been required, `onReady()` is called on each that exposes it. Safe for cross-system communication — every module's top-level code has already run.
@@ -26,12 +26,12 @@ The game has three server-driven phases — `lobby`, `match`, and `matchEnd` —
 -- ServerMain.server.luau
 --!strict                                              -- [strict mode on every module]
 local ReplicatedStorage = game:GetService('ReplicatedStorage') -- [services: PascalCase]
-local CoreLib           = require(ReplicatedStorage.CoreLib)   -- [requires: PascalCase]
+const Devkit            = require(ReplicatedStorage.Devkit)   -- [requires: PascalCase]
                                                                -- [vertically aligned]
 local ServerModules = script.Parent.Modules
 local SharedModules = ReplicatedStorage.SharedModules
 
-CoreLib.bootstrapModules({
+Devkit.bootstrap({
     ServerModules.RoundCycle,
     ServerModules.PlayersManager,
     SharedModules.MineService,
@@ -42,11 +42,11 @@ CoreLib.bootstrapModules({
 -- ClientMain.server.luau  (ReplicatedStorage, RunContext = Client)
 --!strict
 local ReplicatedStorage = game:GetService('ReplicatedStorage')
-local CoreLib           = require(ReplicatedStorage.CoreLib)
+const Devkit            = require(ReplicatedStorage.Devkit)
 
 local SharedModules = script.Parent.SharedModules
 
-CoreLib.bootstrapModules({
+Devkit.bootstrap({
     SharedModules.PlayerStateManager,
     SharedModules.MusicHandler,
 }, Registry.flags)
@@ -56,7 +56,7 @@ Main scripts are thin entry points — their only job is to boot the right modul
 
 ## Script types
 
-All active modules (Systems and Services) are auto-bootstrapped via `CoreLib.bootstrapModules`. The affix signals the type:
+All active modules (Systems and Services) are auto-bootstrapped via `Devkit.bootstrap`. The affix signals the type:
 - **`*System`** — stateful, lifecycle-only, no public API.
 - **`*Service`** — stateful, also exports a public API table.
 - **`*Util`** — passive library in `Utils/`, never bootstrapped, required on demand.
@@ -106,7 +106,7 @@ return true
 
 #### Lifecycle hooks
 
-When loaded via `CoreLib.bootstrapModules`, a module can optionally expose `onReady()`. This runs after every module in the batch has been required — safe to reference state set up by other modules.
+When loaded via `Devkit.bootstrap`, a module can optionally expose `onReady()`. This runs after every module in the batch has been required — safe to reference state set up by other modules.
 
 In `RoundCycle`, the round loop should not start before `PlayerServer` has initialized players. `onReady` guarantees that order:
 

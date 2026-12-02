@@ -234,9 +234,9 @@ Bootstrapped modules live in `ClientModules`, `ServerModules`, or `SharedModules
 
 A module can return anything. The bootstrapper only calls lifecycle hooks if the return is a table that exposes them. `Enabled = false` as an instance attribute skips a module entirely.
 
-### Bootstrapper (`CommonsLib`)
+### Bootstrapper (`Devkit`)
 
-`CommonsLib.bootstrapModules(modules, flags)` — two passes:
+`Devkit.bootstrap(modules, flags)` — two passes:
 
 1. **Require + `onInit`** — each module is required top-to-bottom. If the return is a table with `onInit`, `onInit(flags)` is called immediately. Only use `onInit` when you need `flags` at setup time; top-level code is fine for everything else.
 2. **`onReady`** — once all modules are loaded, `onReady(flags)` is called on each that exposes it. Safe for cross-module wiring — every module's top-level code and `onInit` have already run.

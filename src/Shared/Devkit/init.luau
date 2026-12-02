@@ -5,7 +5,7 @@
     Author: Clueless_Dev (1761758398)
     Updated: 26/12/02
 
-    Shared utilities and their public types.
+    Shared utilities, lifecycle bootstrapping, and public types.
 ]]
 
 const FAH = require(script.FAH)
@@ -130,5 +130,93 @@ const Devkit = {
     TextPlus = TextPlus,
     Typewriter = Typewriter,
 }
+
+--[=[
+	Wraps a hook call in pcall and re-raises with the original error line
+	rather than a full traceback. The error string Luau produces already
+	contains the source and line number, so we strip everything after the
+	first newline to keep the message clean.
+
+	@param hookName  string   -- "onInit" or "onReady", used in the prefix.
+	@param modName   string   -- The ModuleScript name, for context.
+	@param fn        function -- The hook to call.
+	@param flags     F        -- Forwarded straight into the hook.
+]=]
+const function callLifecycleHook<F>(hookName: string, modName: string, fn: (flags: F) -> (), flags: F)
+	const ok, err = pcall(fn, flags)
+	if not ok then
+		-- Luau error strings look like:  "Script:42: some message"
+		-- We keep only the first line so the output stays readable.
+		const firstLine = tostring(err):match("([^\n]+)") or tostring(err)
+		error(`[Bootstrap] {modName}.{hookName} failed — {firstLine}`, 0)
+		-- Level 0 means Luau won't append its own " - Script:N" suffix,
+		-- because we already have the original location embedded in `firstLine`.
+	end
+end
+
+--[=[
+	bootstrap
+	===========================
+	Loads a list of modules in two passes:
+
+	Pass 1 — requires every module top-to-bottom. Requiring already runs
+	         top-level code, which acts as implicit init. `onInit` is an
+	         optional hook for modules that need the flags table during setup.
+
+	Pass 2 — once *everything* is loaded, calls `onReady` on each module.
+	         Because all modules exist by this point, `onReady` is the safe
+	         place for cross-system wiring, frame loops, tag scanning, etc.
+
+	Both hooks are completely optional. A module can return anything —
+	the bootstrapper only calls a hook if it finds it on a table return.
+
+	Modules with `Enabled = false` (as an instance Attribute) are skipped
+	entirely, which is handy for disabling systems during testing.
+
+	@param modules  {ModuleScript}  -- Modules to load, in order.
+	@param flags    F               -- Shared table forwarded into every hook.
+]=]
+function Devkit.bootstrap<F>(modules: {ModuleScript}, flags: F)
+	const loadedPairs: { { mod: Lifecycle<F>, name: string } } = {}
+
+	-- ── Pass 1: Require & onInit ─────────────────────────────────────────
+	for _, moduleScript in modules do
+		-- Attribute-gated opt-out (useful during development/testing)
+		if moduleScript:GetAttribute("Enabled") == false then
+			warn(`[Bootstrap] {moduleScript.Name} is disabled — skipping`)
+			continue
+		end
+
+		const required: unknown = require(moduleScript)
+		const name = moduleScript.Name
+
+		if type(required) == "table" then
+			const sysModule = required :: Lifecycle<F>
+			table.insert(loadedPairs, { mod = sysModule, name = name })
+
+			if sysModule.onInit then
+				callLifecycleHook("onInit", name, sysModule.onInit, flags)
+			end
+		else
+			-- Non-table returns are fine — just skip hook resolution.
+			table.insert(loadedPairs, { mod = {} :: Lifecycle<F>, name = name })
+		end
+
+		print(`✓ {name} initialized`)
+	end
+
+	print("All modules initialized!")
+
+	-- ── Pass 2: onReady ──────────────────────────────────────────────────
+	print("Readying game!")
+	for _, entry in loadedPairs do
+		if entry.mod.onReady then
+			callLifecycleHook("onReady", entry.name, entry.mod.onReady, flags)
+			print(`  ✓ {entry.name} ready`)
+		end
+	end
+	print("All modules ready!")
+
+end
 
 return Devkit
