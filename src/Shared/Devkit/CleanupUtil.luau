@@ -5,17 +5,16 @@
     Author: Clueless_Dev (1761758398)
     Updated: 26/12/02
 
-    Collect everything a feature owns in a plain table, then empty that bin
-    when the feature ends. Connections disconnect, threads cancel, instances
-    are destroyed, and cleanup functions run in the calling thread.
+    CleanupUtil lets you clean up connections, instances, threads, and
+    functions together. You put them in a table, which we call a bin,
+    then call empty() when you're done with them.
 
-    Use clean() when nested bins should remain available for reuse. Use
-    empty() when you also want to remove their entries from the parent.
-    nest() and extend() attach smaller lifetimes to an existing bin.
+    For example, a menu might create connections and start animations when
+    it opens. Keep those in a bin and empty it when the menu closes.
 
-    Bins are ownership containers. Keep unrelated state elsewhere and avoid
-    cycles or duplicate ownership. Cleanup order is unspecified; a cleanup
-    callback can yield or raise, which delays or interrupts the remaining work.
+    Bins can contain other bins. Use clean() if you want to keep those nested
+    tables for reuse. empty() runs the same cleanup and clears the outer
+    table as well.
 ]]
 
 export type RCleanupBin = { [any]: any }
