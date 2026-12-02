@@ -3,7 +3,6 @@
 const Devkit = require(script.Parent.Parent.Devkit)
 
 export type AttributeName = Devkit.AttributeName
-export type ClassName = Devkit.ClassName
 export type BaseR15Rig = Devkit.BaseR15Rig
 export type BaseAssembly = Devkit.BaseAssembly
 export type SoundConfig = Devkit.SoundConfig

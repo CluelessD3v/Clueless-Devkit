@@ -52,7 +52,7 @@ end
 	Creates a new Roblox instance of the given class, applies all provided
 	properties, and optionally parents it.
 
-	@param className ClassName -- The class to instantiate.
+	@param className string -- The class to instantiate.
 	@param props { [string]: any }? -- Optional table of property name → value pairs to apply.
 	@param parent Instance? -- Optional parent to set after applying all properties, just syntax sugar.
 	@return Instance -- The newly created instance.
@@ -77,7 +77,7 @@ end
 	local coin = workspace.Coin or  cloneInstance(Templates.Coin, { Name = "SpecialCoin" }, workspace)
 	```
 ]=]
-function CommonsLib.createInstance(className: CommonsTypes.ClassName, props: { [string]: any }?, parent: Instance?): Instance
+function CommonsLib.createInstance(className: string, props: { [string]: any }?, parent: Instance?): Instance
 	local instance = Instance.new(className)
 
 	if props then
