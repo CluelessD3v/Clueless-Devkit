@@ -15,6 +15,13 @@
     Bins can contain other bins. Use clean() if you want to keep those nested
     tables for reuse. empty() runs the same cleanup and clears the outer
     table as well.
+
+    I prefer this approach to Maids or Janitors because there's very little
+    going on internally: walk the table recursively and clean each value.
+    Bins are easy to inspect and nest, and you can work with them using
+    ordinary table operations.
+
+    You do have to handle things like cleaning an old entry before replacing it.
 ]]
 
 export type RCleanupBin = { [any]: any }
