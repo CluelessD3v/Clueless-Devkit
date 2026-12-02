@@ -2,7 +2,7 @@
 	StateMachine (Shared)
 	=====================
 	Author: Clueless_Dev (1761758398)
-	Updated: 26/09/03
+	Updated: 26/12/02
 
 	Runs one body per state, and empties that body's cleanup bin before the next
 	one runs.
@@ -32,7 +32,7 @@
 ]]
 
 const LemonSignal = require(script.Parent.LemonSignal)
-const ConnectUtil = require(script.Parent.ConnectUtil)
+const CleanupUtil = require(script.Parent.Parent.Devkit.CleanupUtil)
 
 const StateMachine = {}
 
@@ -110,7 +110,7 @@ const function build<C, V, S>(
 ): (any, Control<V>)
 	const self = {
 		context = context,
-		bin = ConnectUtil.nest(binRoot),
+		bin = CleanupUtil.nest(binRoot),
 		changed = LemonSignal.new(),
 	} :: any
 
@@ -178,7 +178,7 @@ const function build<C, V, S>(
 			entered = true
 			currentState = entry.state
 
-			ConnectUtil.empty(self.bin)
+			CleanupUtil.empty(self.bin)
 
 			-- Fired before the body, so a listener reading the machine back sees
 			-- the state whose body is about to start, and fired whether or not
@@ -242,7 +242,7 @@ const function build<C, V, S>(
 		-- Cleared rather than drained: what is queued was decided for a machine
 		-- that was still running.
 		table.clear(queue)
-		ConnectUtil.empty(binRoot)
+		CleanupUtil.empty(binRoot)
 	end
 
 	const control: Control<V> = {

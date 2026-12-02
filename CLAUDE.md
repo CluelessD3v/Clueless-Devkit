@@ -80,7 +80,7 @@ Use this format on any exported function with non-obvious behaviour or parameter
 
 ### Patterns
 
-**Bin pattern** — a bin is a plain table that works like a Janitor: you stash cleanup work into it (connections, threads, functions, instances) during setup, then call `ConnectUtil.empty(bin)` to run all of it at once. Any `ConnectUtil` wrap variant and `StateMachine.attributeChanged` / `valueChanged` return a cleanup function, making them directly bin-compatible via `table.insert`.
+**Bin pattern** — a bin is a plain table that works like a Janitor: you stash cleanup work into it (connections, threads, functions, instances) during setup, then call `CleanupUtil.empty(bin)` to run all of it at once. The `ObservableUtil.observe*` functions return cleanup functions, making them directly bin-compatible via `table.insert`.
 
 A bin can be owned by anything — a module, a per-player scope, a UI component. `StateMachine` is one consumer that manages a bin for you: it auto-empties `self.bin` before each state handler runs, so anything inserted during a state is torn down on the next transition without any manual cleanup call.
 
@@ -95,11 +95,11 @@ const function inLobby(self: Types.PlayerFsm)
         -- teardown when state exits: cancel in-flight tweens, fade music out
     end)
 
-    -- StateMachine.attributeChanged returns a cleanup fn — insert it into self.bin
+    -- ObservableUtil.observeAttribute returns a cleanup fn — insert it into self.bin
     -- so the listener is also killed when the FSM exits this state
-    table.insert(self.bin, StateMachine.attributeChanged(GameState, 'MatchState', function(stateBin, state)
+    table.insert(self.bin, ObservableUtil.observeAttribute(GameState, 'MatchState', function(stateBin, state)
         -- stateBin is emptied before each attribute change; put per-change cleanup here
-        table.insert(stateBin, ConnectUtil.attributeChanged(GameState, 'Timer', function(n)
+        table.insert(stateBin, ObservableUtil.attributeChanged(GameState, 'Timer', function(n)
             -- react to timer tick
         end))
         table.insert(stateBin, function()
@@ -111,7 +111,7 @@ end
 return inLobby
 ```
 
-**Tag pattern** — apply a `CollectionService` tag only *after* an instance is fully initialised. Listeners added via `ConnectUtil.tag` are guaranteed to receive a ready object.
+**Tag pattern** — apply a `CollectionService` tag only *after* an instance is fully initialised. Listeners added via `ObservableUtil.tag` are guaranteed to receive a ready object.
 
 **Config → attribute flow** — static config lives in Luau code tables under `Configs/`. Whether any of it gets serialised onto instance attributes is a feature-by-feature call: if other systems need to read a value at runtime without importing the config module, stamp it as an attribute; otherwise leave it in the table. `GameState` is the exception — it is a static `Instance` in `ReplicatedStorage` that acts as a global runtime state container, written to directly (not seeded from config).
 
@@ -119,56 +119,49 @@ return inLobby
 
 ## Vendor
 
-### `ConnectUtil`
+### `Devkit.CleanupUtil`
 
-The primary toolkit for connections, cleanup, and reactive listeners.
+Own a feature's connections, threads, instances, and cleanup callbacks in a plain bin.
+Use `clean(bin)` to dispose of its contents while retaining nested bin tables, or
+`empty(bin)` to remove all entries. `cleanKeys` and `emptyKeys` target selected entries.
+Cleanup callbacks run inline and may yield or raise; cleanup order is unspecified.
 
-**Cleanup:**
-- `clean(bin)` — disconnects/destroys/calls everything in the table, preserves nested tables.
-- `empty(bin)` — same as `clean` but also calls `table.clear`.
-- `nest(bin, key?)` / `extend(bin)` — create a scoped sub-table inside a bin.
+`nest(bin, key?)` attaches a reusable child bin. `extend(bin)` attaches a child
+that removes its parent entry when cleaned. Keep unrelated state outside bins.
+The bin type is available from the main require as `Devkit.RCleanupBin`.
 
-**Listeners** — all fire the callback immediately with the current value unless `skip = true`:
-- `attributeChanged(instance, attribute, callback, skip?)` → connection
-- `propertyChanged(instance, property, callback, skip?)` → connection
-- `valueChanged(valueObject, callback, skip?)` → connection
-- `observableChanged(observable, callback, skip?)` → connection
-- `anyAttributeChanged(instance, callback, skip?)` → connection
+### `Devkit.ObservableUtil`
 
-**Wrap variants** — same as above but pass a fresh `bin` table into the callback and empty it automatically on each change. Return a cleanup function instead of a connection:
-- `wrapAttributeChanged(instance, attribute, callback)`
-- `wrapValueChanged(valueObject, callback)`
-- `wrapObservableChanged(observable, callback)`
+Use `attributeChanged`, `propertyChanged`, `valueChanged`, `sourceChanged`,
+`observableChanged`, or `anyAttributeChanged` for callbacks that react to values.
+They deliver current state during registration unless `skip` is true, then listen
+for later changes. Store the returned connection or cleanup handle in the owner's bin.
+`observableChanged` supplies nil for the initial previous value; the others supply
+the current value in both slots.
 
-**Event helpers** (all fire the callback immediately for existing state):
-- `tag(tag, added?, removed?)` — react to a CollectionService tag globally.
-- `tagInstance(instance, tag, added?, removed?, skip?)` — react to a tag on a specific instance.
-- `player(added?, removing?)`
-- `character(player, added?, removing?)`
-- `appearance(player, added?, removing?)` — fires after appearance has loaded.
-- `humanoid(character, added?, removing?)`
-- `child(parent, added?, removed?)`
-- `descendant(ancestor, added?, removed?)`
+When a callback creates resources for the current value, use `observeAttribute`,
+`observeValue`, `observeSource`, or `observeObservable`. Each passes a reusable
+state bin and empties it before the next callback. Its returned cleanup function
+ends the subscription and disposes of the current state's resources.
 
-**Physics/input helpers:**
-- `playerTouched(part, callback)` / `playerTouchEnded(part, callback)`
-- `clicked(detector, callback)` — only fires for players with a living humanoid.
+Player, character, appearance, humanoid, team, tag, child, descendant, touch, and
+click helpers are also available. Their initial-delivery and return contracts
+differ; consult the module docs before choosing an owning bin.
+
+The main Devkit require exports `ISource<T>` for `get()` / `changed(callback)`
+sources and `IObservable<T>` for objects exposing `Value` and `Changed`.
+The existing wait/resume helpers retain their legacy behavior and documented limits.
 
 ### `StateMachine`
 
-Three levels of reactive listening, in order of complexity:
+Use `ObservableUtil.attributeChanged` for a simple reaction and
+`ObservableUtil.observeAttribute` when each reaction creates resources.
+Use a state machine when the behavior has named states and transitions.
 
-1. **`ConnectUtil.attributeChanged`** — simple reactive listener, no cleanup management.
-2. **`StateMachine.attributeChanged(instance, attribute, callback, skip?)`** — same but passes a fresh `bin` to the callback and empties it before each call. Use when the callback itself creates connections or loops. Returns a cleanup function.
-3. **`StateMachine.wrapAttribute(source, attribute, context, states, enterStateNow?)`** — full FSM with named state handlers; `self.bin` is emptied automatically before each handler runs.
-
-Same three levels exist for ValueObjects: `ConnectUtil.valueChanged`, `StateMachine.valueChanged`, `StateMachine.wrapValue`.
-
-For a standalone FSM not tied to any Roblox instance: `StateMachine.new(initialState, context, states, enterStateNow?)`.
-
-To react to an FSM's transitions from outside: `StateMachine.stateChanged(fsm, callback, skip?)`.
-
-`Fsm` type: `{ context, previousState, bin, changed, enterState(), getCurrentState(), destroy() }`. State handlers run in a deferred task; the previous handler's bin is emptied before the new one runs.
+`StateMachine.new` owns its state; `StateMachine.wrapSource` follows an external
+source. Both use `CleanupUtil` to empty the active state's bin before the next
+state body runs. The same observer choices exist for ValueObjects through
+`valueChanged` and `observeValue`.
 
 ### `SpringInstance`
 
@@ -195,7 +188,7 @@ table.insert(bin, UpdateEvery(1).seconds('Heartbeat', callback))
 
 ### `Tagged`
 
-Drop-in for raw `CollectionService` calls with a live-updated internal cache. Prefer `ConnectUtil.tag` / `ConnectUtil.tagInstance` for reactive patterns; use `Tagged` when you need a snapshot or a filtered query (e.g. `Tagged.descendants`, `Tagged.withAncestor`).
+Drop-in for raw `CollectionService` calls with a live-updated internal cache. Prefer `ObservableUtil.tag` / `ObservableUtil.tagInstance` for reactive patterns; use `Tagged` when you need a snapshot or a filtered query (e.g. `Tagged.descendants`, `Tagged.withAncestor`).
 
 ### `SpatialQueryUtil`
 

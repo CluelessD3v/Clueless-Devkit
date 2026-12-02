@@ -5,17 +5,37 @@ If a vendor module covers the need, use it — never reimplement what already ex
 
 ---
 
-## ConnectUtil
-**Path:** `ReplicatedStorage.Vendor.ConnectUtil`
+## CleanupUtil
 
-The primary toolkit for all connections, cleanup, and reactive listeners. Covers attribute/property/value/observable change listeners (each with an optional `skip` flag to suppress the immediate fire), event helpers for players, characters, tags, children, descendants, and physics touches. Wrap variants (`wrapAttributeChanged`, `wrapValueChanged`) pass a fresh `bin` into the callback and auto-empty it on each change. Use `clean(bin)` / `empty(bin)` for teardown; `nest(bin)` / `extend(bin)` for scoped sub-bins. Reach for this before wiring any `RBXScriptConnection` manually.
+**Path:** `ReplicatedStorage.Devkit.CleanupUtil`; public access: `Devkit.CleanupUtil`.
+
+Own resources in plain bins. `clean` disposes of contents while retaining nested
+bin tables; `empty` also clears their parent entries. `cleanKeys` and `emptyKeys`
+target selected entries. `nest` attaches a child bin; `extend` attaches one that
+detaches when cleaned. Cleanup callbacks execute inline and may yield or raise.
+
+## ObservableUtil
+
+**Path:** `ReplicatedStorage.Devkit.ObservableUtil`; public access: `Devkit.ObservableUtil`.
+
+Use change listeners for simple reactions and `observeAttribute`, `observeValue`,
+`observeSource`, or `observeObservable` for callbacks that create resources.
+The observers reuse a state bin, empty it before each callback, and return cleanup
+for both the subscription and current state. Listeners deliver initial state unless
+`skip` is true; observers always deliver it. Store returned cleanup in the owner.
+Player, character, tag, child, descendant, touch, click, and wait helpers live here.
+The wait helpers retain their documented legacy limitations.
+
+`Devkit.RCleanupBin`, `Devkit.ISource<T>`, and `Devkit.IObservable<T>` are exported
+from the main Devkit module. Internally, require the specific child when only one
+utility is needed; requiring CleanupUtil does not initialize the full facade.
 
 ---
 
 ## StateMachine
 **Path:** `ReplicatedStorage.Vendor.StateMachine`
 
-FSM wrapper built on top of `ConnectUtil`. Three levels of reactive listening in increasing complexity: `ConnectUtil.attributeChanged` for simple one-shot reactions; `StateMachine.attributeChanged` for reactions that themselves create connections (passes a fresh `bin`, empties it before each call); `StateMachine.wrapAttribute` for full named-state FSMs where `self.bin` is auto-emptied before each handler runs. Same three levels exist for ValueObjects (`wrapValue`). For a standalone FSM not tied to any instance: `StateMachine.new`. To observe an FSM's transitions from outside: `StateMachine.stateChanged`.
+State lifetimes use `CleanupUtil` bins. Use `ObservableUtil.attributeChanged` for simple reactions and `ObservableUtil.observeAttribute` when each reaction owns resources. For named states, `StateMachine.new` owns state and `StateMachine.wrapSource` follows an external source. Each transition cleans the previous state bin before running the next state body.
 
 ---
 
@@ -43,7 +63,7 @@ Standard way to declare per-frame or interval work. Centralised frame-loop batch
 ## Tagged
 **Path:** `ReplicatedStorage.Vendor.Tagged`
 
-Drop-in for raw `CollectionService` calls. Maintains a live-updated internal cache per tag, making repeated reads cheap. Use `Tagged.all(tag)` for a snapshot, `Tagged.first`, `Tagged.withAncestor`, `Tagged.firstWithAncestor`, `Tagged.firstDescendant`, `Tagged.descendantsWhichAre` for filtered queries. Use the reactive `Tagged.observe` / `Tagged.observeWithAncestor` instead of `GetInstanceAddedSignal` — they also fire for already-tagged instances and clean up automatically. Prefer `ConnectUtil.tag` / `ConnectUtil.tagInstance` for reactive patterns; use `Tagged` when you need a snapshot or filtered query.
+Drop-in for raw `CollectionService` calls. Maintains a live-updated internal cache per tag, making repeated reads cheap. Use `Tagged.all(tag)` for a snapshot, `Tagged.first`, `Tagged.withAncestor`, `Tagged.firstWithAncestor`, `Tagged.firstDescendant`, `Tagged.descendantsWhichAre` for filtered queries. Use the reactive `Tagged.observe` / `Tagged.observeWithAncestor` instead of `GetInstanceAddedSignal` — they also fire for already-tagged instances and clean up automatically. Prefer `ObservableUtil.tag` / `ObservableUtil.tagInstance` for reactive patterns; use `Tagged` when you need a snapshot or filtered query.
 
 ---
 
@@ -78,7 +98,7 @@ Unified networking wrapper that combines `RemoteEvent`, `RemoteFunction`, and a 
 ## Observable
 **Path:** `ReplicatedStorage.Vendor.Observable`
 
-A typed proxy that wraps a value and exposes a `Changed` signal. Assigning through the proxy fires `Changed`; calling it as a function silently updates the value without notifying listeners. Use when you need a value that other systems can reactively subscribe to without importing a manager. Pairs with `ConnectUtil.observableChanged` and `ConnectUtil.wrapObservableChanged`.
+A typed proxy that wraps a value and exposes a `Changed` signal. Assigning through the proxy fires `Changed`; calling it as a function silently updates the value without notifying listeners. Use when you need a value that other systems can reactively subscribe to without importing a manager. Pairs with `ObservableUtil.observableChanged` and `ObservableUtil.observeObservable`.
 
 ---
 
@@ -92,7 +112,7 @@ A minimal callback-aggregator. Unlike signals, hooks run inline on the caller's 
 ## LemonSignal
 **Path:** `ReplicatedStorage.Vendor.LemonSignal`
 
-The underlying signal implementation used by `ConnectUtil` and `Observable`. Class 3 certified (Scheduler, Speed, Connected, Snapshot, Synchronous, Order). Prefer using it indirectly through `ConnectUtil` or `Relay`. Use directly only when you need a standalone signal not tied to any instance or relay.
+The signal implementation used by `Observable` and `StateMachine`. Class 3 certified (Scheduler, Speed, Connected, Snapshot, Synchronous, Order). Use `ObservableUtil` for instance and value subscriptions, or `Relay` for named communication. Use directly only when you need a standalone signal not tied to any instance or relay.
 
 ---
 

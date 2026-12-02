@@ -2,7 +2,7 @@
     StatUtil (Shared)
     =================
     Author: Clueless_Dev (1761758398)
-    Updated: 28/06/26
+    Updated: 26/12/02
 
     Realm-local numeric stat registry with handles, wrappers, modifiers, and
     signed per-second ticking. Only rates that can currently change their value
@@ -16,7 +16,7 @@
 
 const RunService = game:GetService("RunService")
 
-const ConnectUtil = require(script.Parent.ConnectUtil)
+const CleanupUtil = require(script.Parent.Parent.Devkit.CleanupUtil)
 const LemonSignal = require(script.Parent.LemonSignal)
 
 export type StatId = string
@@ -505,7 +505,7 @@ const function clearRuntime(data: RuntimeStat)
     end
 
     table.clear(data.modifiers)
-    ConnectUtil.empty(data.cleanupBin)
+    CleanupUtil.empty(data.cleanupBin)
 
     const writeValue = data.writeValue
     if writeValue then

@@ -8,12 +8,18 @@
     Shared utilities, lifecycle bootstrapping, and public types.
 ]]
 
+const CleanupUtil = require(script.CleanupUtil)
+const ObservableUtil = require(script.ObservableUtil)
 const FAH = require(script.FAH)
 const NamedSignal = require(script.NamedSignal)
 const SonaSpringUtil = require(script.SonaSpringUtil)
 const SpatialQueryUtil = require(script.SpatialQueryUtil)
 const TextPlus = require(script.TextPlus)
 const Typewriter = require(script.Typewriter)
+
+export type RCleanupBin = CleanupUtil.RCleanupBin
+export type ISource<T> = ObservableUtil.ISource<T>
+export type IObservable<T> = ObservableUtil.IObservable<T>
 
 export type AttributeName =
 	number | string | boolean | NumberRange | ColorSequence | NumberSequence
@@ -120,9 +126,11 @@ export type TextOptions = TextPlus.Options
 const Devkit = {
     AnimationUtil = require(script.AnimationUtil),
     CameraShakeUtil = require(script.CameraShakeUtil),
+    CleanupUtil = CleanupUtil,
     FAH = FAH,
     Iris = require(script.Iris),
     NamedSignal = NamedSignal,
+    ObservableUtil = ObservableUtil,
     SonaSpringUtil = SonaSpringUtil,
     SpatialQueryUtil = SpatialQueryUtil,
     SpringInstance = require(script.SpringInstance),

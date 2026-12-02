@@ -9,7 +9,7 @@ The game has three server-driven phases — `lobby`, `match`, and `matchEnd` —
 | Kind | Convention | Example |
 |------|-----------|---------|
 | Roblox services | PascalCase | `Players`, `CollectionService` |
-| `require` results | PascalCase | `ConnectUtil`, `StateMachine` |
+| `require` results | PascalCase | `ObservableUtil`, `StateMachine` |
 | Luau types | PascalCase | `type RoundState = 'lobby' \| 'match'` |
 | Everything else | camelCase | `initPlayer`, `roundBin`, `spawnHazard` |
 
@@ -198,15 +198,17 @@ end
 return PlayerServer
 ```
 
-## ConnectUtil
+## ObservableUtil
 
-`ConnectUtil.attributeChanged` is the primary tool for reacting to attribute state. It fires the callback immediately with the current value (pass `skip = true` to suppress), then again on every change.
+`ObservableUtil.attributeChanged` is the primary tool for reacting to attribute state. It fires the callback immediately with the current value (pass `skip = true` to suppress), then again on every change.
 
 `RoundCycle.onReady` replaces the raw `task.spawn` loop with a reactive listener on `GameState.RoundState`:
 
 ```lua
 -- RoundCycle.luau  (onReady)
-local ConnectUtil = require(ReplicatedStorage.Vendor.ConnectUtil)
+const Devkit = require(ReplicatedStorage.Devkit)
+const ObservableUtil = Devkit.ObservableUtil
+const CleanupUtil = Devkit.CleanupUtil
 
 function RoundCycle.onReady()
     -- =================
@@ -214,7 +216,7 @@ function RoundCycle.onReady()
     -- =================
     -- React to state transitions driven by the round loop below
     do
-        ConnectUtil.attributeChanged(GameState, 'RoundState', function(state: string)
+        ObservableUtil.attributeChanged(GameState, 'RoundState', function(state: string)
             if state == 'match' then return end    -- [guard over nesting]
             local msg = `Round is now: {state}`   -- [backtick interpolation, never ..]
             print(msg)
@@ -300,7 +302,7 @@ end)
 
 ## Bin pattern
 
-A **bin** is a plain table used for resource cleanup. Connections, instances, threads, and cleanup functions are stored in it. `ConnectUtil.empty(bin)` disconnects, destroys, or calls everything inside.
+A **bin** is a plain table used for resource cleanup. Connections, instances, threads, and cleanup functions are stored in it. `CleanupUtil.empty(bin)` disconnects, destroys, or calls everything inside.
 
 The `match` state needs a per-frame hazard tick and a delayed transition to `matchEnd` — both must stop if the round changes early. A bin makes this automatic:
 
@@ -311,8 +313,8 @@ local UpdateEvery = require(ReplicatedStorage.Vendor.UpdateEvery)
 function RoundCycle.onReady()
     local roundBin = {}
 
-    ConnectUtil.attributeChanged(GameState, 'RoundState', function(state: string)
-        ConnectUtil.empty(roundBin) -- cancel all resources from the previous state
+    ObservableUtil.attributeChanged(GameState, 'RoundState', function(state: string)
+        CleanupUtil.empty(roundBin) -- cancel all resources from the previous state
 
         if state == 'match' then
             spawnHazard(Vector3.new(0, 5, 0))
@@ -340,7 +342,7 @@ end
 
 ## State pattern
 
-The manual `ConnectUtil.empty(roundBin)` at the top of every branch is the right idea, but `StateMachine` formalises it. `StateMachine.wrapAttribute` wraps the attribute and **automatically empties `self.bin` before each state handler runs** — the if chain becomes clearly named state handlers:
+The manual `CleanupUtil.empty(roundBin)` at the top of every branch is the right idea, but `StateMachine` formalises it. `StateMachine.wrapAttribute` wraps the attribute and **automatically empties `self.bin` before each state handler runs** — the if chain becomes clearly named state handlers:
 
 ```lua
 -- RoundCycle.luau  (onReady — refactored to StateMachine)
@@ -539,7 +541,7 @@ end)
 
 ## Vendor
 
-Key utilities in `src/ReplicatedStorage/Vendor/`:
+Key utilities in `src/Shared/Devkit/` and `src/Shared/Vendor/`:
 
 | Module | Purpose |
 |--------|---------|
@@ -548,7 +550,8 @@ Key utilities in `src/ReplicatedStorage/Vendor/`:
 | **Tagged** | CollectionService helpers. Default for querying tagged descendants. |
 | **SimpleRagdoll** | Applies/removes `BallSocketConstraint` ragdoll on any character. |
 | **StateMachine** | FSM wrapper around attributes and ValueObjects. Covered in [State pattern](#state-pattern). |
-| **ConnectUtil** | Reactive attribute/value listeners + bin cleanup. Covered in [ConnectUtil](#connectutil). |
+| **ObservableUtil** | Devkit subscriptions and scoped observers. Covered in [ObservableUtil](#observableutil). |
+| **CleanupUtil** | Devkit bin cleanup and nested ownership. Covered in [Bin pattern](#bin-pattern). |
 | **UpdateEvery** | Default way to declare frame by frame updates. It's a centralised frame-loop batching. Returns a bin-compatible cleanup function. |
 | **ReplicatedEvent** | Unified `RemoteEvent`/`BindableEvent`/`RemoteFunction` wrapper. Covered in [Replication](#replication). |
 | **SpatialQueryUtil** | Stateful zone queries that fire `entered`/`exited` signals automatically. |

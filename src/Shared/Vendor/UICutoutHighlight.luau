@@ -2,7 +2,7 @@
     UICutoutHighlight (Shared)
     ==========================
     Author: Clueless_Dev (1761758398)
-    Updated: 25/05/26
+    Updated: 26/12/02
 
     Animates a shared frame overlay to highlight a target UI element.
     Supports client-only and server-replicated usage.
@@ -16,7 +16,7 @@ const RunService        = game:GetService("RunService")
 const Players           = game:GetService("Players")
 const ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-const ConnectUtil = require(ReplicatedStorage.Vendor.ConnectUtil)
+const CleanupUtil = require(ReplicatedStorage.Devkit.CleanupUtil)
 const TweenUtil   = require(ReplicatedStorage.Vendor.TweenUtil)
 const Relays      = require(ReplicatedStorage.Relays)
 const Replicate   = Relays.uiCutout.replicate
@@ -142,7 +142,7 @@ const function tweenCutout(targetPosition: UDim2, targetSize: UDim2, info: UICut
         CutoutFrame.UIStroke.LineJoinMode = joinMode
     end
 
-    ConnectUtil.empty(bin)
+    CleanupUtil.empty(bin)
 
     const tweenInfo = { Time = duration, EasingStyle = Enum.EasingStyle.Sine, EasingDirection = Enum.EasingDirection.Out }
 
@@ -176,7 +176,7 @@ const function tweenCutout(targetPosition: UDim2, targetSize: UDim2, info: UICut
     end
 
     return function()
-        ConnectUtil.empty(bin)
+        CleanupUtil.empty(bin)
     end
 end
 
@@ -205,7 +205,7 @@ function UICutout.unHighlightUI(playersToReplicate: {Player}?, skipAnimation: bo
         return
     end
 
-    ConnectUtil.empty(bin)
+    CleanupUtil.empty(bin)
 
     if skipAnimation then
         CutoutFrame.UIStroke.Transparency = 1

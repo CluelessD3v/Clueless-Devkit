@@ -2,7 +2,7 @@
     View (Shared)
     =============
     Author: Clueless_Dev (1761758398)
-    Updated: 21/06/26
+    Updated: 26/12/02
 
     Builds lifecycle controllers for UI and other mount/dismount surfaces.
 
@@ -12,7 +12,7 @@
 
 const ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-const ConnectUtil = require(ReplicatedStorage.Vendor.ConnectUtil)
+const CleanupUtil = require(ReplicatedStorage.Devkit.CleanupUtil)
 const LemonSignal = require(ReplicatedStorage.Vendor.LemonSignal)
 
 type Signal<T...> = LemonSignal.Signal<T...>
@@ -89,7 +89,7 @@ function View.new<T...>(name: string, params: ViewParams<T...>): BaseViewControl
     } :: BaseViewController
 
     const function cleanup()
-        ConnectUtil.empty(controller.bin)
+        CleanupUtil.empty(controller.bin)
     end
 
     const function mount(...: any)

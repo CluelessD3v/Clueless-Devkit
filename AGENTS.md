@@ -48,7 +48,7 @@ Guidelines for working in this pure Luau Roblox game project.
 const x: number? = if y then z else nil
 ```
 
-- Prefer existing libraries in `src/Shared/Vendor` and existing services in `src/Shared/SharedModules` (if working in a handler) before writing new utility behavior.
+- Prefer existing libraries in `src/Shared/Devkit` and `src/Shared/Vendor`, plus existing services in `src/Shared/SharedModules` (if working in a handler), before writing new utility behavior.
 - Do not use `UpdateEvery` for new work; it is deprecated. Prefer an explicit `RunService` connection with a clear cleanup path or an existing non-deprecated helper.
 
 ### Table Naming: `info` vs `params`
@@ -212,19 +212,25 @@ end
 
 ## Reactivity And Cleanup
 
-- Use `ConnectUtil` for connection cleanup, scoped bins, character lifecycle, and reactive helpers.
+- Use `Devkit.CleanupUtil` for connection cleanup and scoped bins. Use `Devkit.ObservableUtil` for character lifecycle and reactive helpers.
 - Any connection, task, observer, spring, animation, or temporary state created for a lifecycle should have an owning cleanup bin or explicit cleanup function.
-- Use `ConnectUtil.empty`, `ConnectUtil.clean`, and `ConnectUtil.nest` instead of leaving raw connections unmanaged.
-- `ConnectUtil.observeValue`, `observeAttribute`, `observeSource`, and `observeObservable` pass a scoped bin as the first callback argument and fire immediately.
+- Use `CleanupUtil.empty`, `CleanupUtil.clean`, and `CleanupUtil.nest` instead of leaving raw connections unmanaged.
+- `ObservableUtil.observeValue`, `observeAttribute`, `observeSource`, and `observeObservable` pass a scoped bin as the first callback argument and fire immediately.
 
 ```lua
-const rootBin = {}
+const Devkit = require(game:GetService("ReplicatedStorage").Devkit)
+const CleanupUtil = Devkit.CleanupUtil
+const ObservableUtil = Devkit.ObservableUtil
+const rootBin: Devkit.RCleanupBin = {}
 
-const function onValueChanged(bin: { any }, current: string, previous: string)
+const function onValueChanged(bin: Devkit.RCleanupBin, current: string, previous: string)
     -- Create per-state cleanup inside bin.
 end
 
-table.insert(rootBin, ConnectUtil.observeValue(someObjectValue, onValueChanged))
+table.insert(rootBin, ObservableUtil.observeValue(someObjectValue, onValueChanged))
+
+-- When the owning feature ends:
+CleanupUtil.empty(rootBin)
 ```
 
 ## State And Replication
