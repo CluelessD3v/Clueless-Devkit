@@ -262,24 +262,26 @@ function Module.shakeGuiObject(
 	}
 end
 
--- Restore before CameraController removes its view rotation at Camera - 2.
-RunService:BindToRenderStep("CameraShakeUtil.Clear", Enum.RenderPriority.Camera.Value - 3, function()
-	for target, shake in pairs(activeShakes) do
-		removeOffset(target, shake)
-	end
-end)
+if RunService:IsClient() then
+	-- Restore before CameraController removes its view rotation at Camera - 2.
+	RunService:BindToRenderStep("CameraShakeUtil.Clear", Enum.RenderPriority.Camera.Value - 3, function()
+		for target, shake in pairs(activeShakes) do
+			removeOffset(target, shake)
+		end
+	end)
 
--- CameraController finishes steering/view rotation at Camera + 2.
-RunService:BindToRenderStep("CameraShakeUtil.Apply", Enum.RenderPriority.Camera.Value + 3, function(dt: number)
-	-- Update offset-based shakes
-	for camera, shake in pairs(activeShakes) do
-		shake.update()
-	end
+	-- CameraController finishes steering/view rotation at Camera + 2.
+	RunService:BindToRenderStep("CameraShakeUtil.Apply", Enum.RenderPriority.Camera.Value + 3, function(dt: number)
+		-- Update offset-based shakes
+		for camera, shake in pairs(activeShakes) do
+			shake.update()
+		end
 
-	-- Update velocity-based recoils
-	for step in pairs(activeRecoils) do
-		step(dt)
-	end
-end)
+		-- Update velocity-based recoils
+		for step in pairs(activeRecoils) do
+			step(dt)
+		end
+	end)
+end
 
 return Module

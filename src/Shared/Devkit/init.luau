@@ -3,15 +3,16 @@
     Devkit (Shared)
     ===============
     Author: Clueless_Dev (1761758398)
-    Updated: 26/11/30
+    Updated: 26/12/02
 
-    Shared utilities and their public types. Asset and rendering modules load
-    on first access so server code can use the kit without starting client UI.
+    Shared utilities and their public types.
 ]]
 
+const FAH = require(script.FAH)
 const NamedSignal = require(script.NamedSignal)
 const SonaSpringUtil = require(script.SonaSpringUtil)
 const SpatialQueryUtil = require(script.SpatialQueryUtil)
+const TextPlus = require(script.TextPlus)
 const Typewriter = require(script.Typewriter)
 
 export type AttributeName =
@@ -319,57 +320,23 @@ export type Querier = SpatialQueryUtil.Querier
 export type Zone = SpatialQueryUtil.Zone
 export type TypewriterParams = Typewriter.TypewriterParams
 
--- Used only inside typeof. The type checker can follow the upstream aliases
--- without starting either module when a caller requires Devkit.
-const function deferredTypes()
-    const FAH = require(script.FAH)
-    const TextPlus = require(script.TextPlus)
-    return {} :: {
-        QueryRow: FAH.QueryRow,
-        QueryResult: FAH.QueryResult,
-        CustomFont: TextPlus.CustomFont,
-        TextOptions: TextPlus.Options,
-    }
-end
-export type QueryRow = typeof(deferredTypes().QueryRow)
-export type QueryResult = typeof(deferredTypes().QueryResult)
-export type CustomFont = typeof(deferredTypes().CustomFont)
-export type TextOptions = typeof(deferredTypes().TextOptions)
+export type QueryRow = FAH.QueryRow
+export type QueryResult = FAH.QueryResult
+export type CustomFont = TextPlus.CustomFont
+export type TextOptions = TextPlus.Options
 
-const shared = {
+const Devkit = {
     AnimationUtil = require(script.AnimationUtil),
+    CameraShakeUtil = require(script.CameraShakeUtil),
+    FAH = FAH,
+    Iris = require(script.Iris),
     NamedSignal = NamedSignal,
     SonaSpringUtil = SonaSpringUtil,
     SpatialQueryUtil = SpatialQueryUtil,
     SpringInstance = require(script.SpringInstance),
     Tagged = require(script.Tagged),
+    TextPlus = TextPlus,
     Typewriter = Typewriter,
 }
-
-type Devkit = typeof(shared) & {
-    FAH: typeof(require(script.FAH)),
-    CameraShakeUtil: typeof(require(script.CameraShakeUtil)),
-    Iris: typeof(require(script.Iris)),
-    TextPlus: typeof(require(script.TextPlus)),
-}
-
-const deferred: { [string]: ModuleScript } = {
-    FAH = script.FAH,
-    CameraShakeUtil = script.CameraShakeUtil,
-    Iris = script.Iris,
-    TextPlus = script.TextPlus,
-}
-
-const Devkit = (setmetatable(shared, {
-    __index = function(self, name: string)
-        const child = deferred[name]
-        if child then
-            const library = require(child)
-            rawset(self, name, library)
-            return library
-        end
-        return nil
-    end,
-}) :: unknown) :: Devkit
 
 return Devkit
