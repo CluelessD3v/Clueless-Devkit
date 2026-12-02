@@ -49,7 +49,6 @@ const x: number? = if y then z else nil
 ```
 
 - Prefer existing libraries in `src/Shared/Devkit` and `src/Shared/Vendor`, plus existing services in `src/Shared/SharedModules` (if working in a handler), before writing new utility behavior.
-- Do not use `UpdateEvery` for new work; it is deprecated. Prefer an explicit `RunService` connection with a clear cleanup path or an existing non-deprecated helper.
 
 ### Table Naming: `info` vs `params`
 

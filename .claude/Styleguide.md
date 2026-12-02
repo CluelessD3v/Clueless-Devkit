@@ -346,7 +346,7 @@ The manual `CleanupUtil.empty(roundBin)` at the top of every branch is the right
 
 ```lua
 -- RoundCycle.luau  (onReady â€” refactored to StateMachine)
-local StateMachine = require(ReplicatedStorage.Vendor.StateMachine)
+local StateMachine = require(ReplicatedStorage.Devkit.StateMachine)
 
 type RoundCtx = {}
 type RoundFsm = StateMachine.Fsm<RoundCtx, string>
@@ -415,7 +415,7 @@ For **momentary notifications with a payload**, attributes are the wrong tool â€
     Reacts to server-driven round state and to elimination events.
 ]]
 local ReplicatedStorage = game:GetService('ReplicatedStorage')
-local StateMachine      = require(ReplicatedStorage.Vendor.StateMachine)
+local StateMachine      = require(ReplicatedStorage.Devkit.StateMachine)
 local ReplicatedEvent   = require(ReplicatedStorage.Vendor.ReplicatedEvent)
 
 local GameState = ReplicatedStorage:WaitForChild('GameState')

@@ -8,14 +8,23 @@
     Shared utilities, lifecycle bootstrapping, and public types.
 ]]
 
+const AnimistaUtil = require(script.AnimistaUtil)
 const CleanupUtil = require(script.CleanupUtil)
-const ObservableUtil = require(script.ObservableUtil)
 const FAH = require(script.FAH)
+const Grids = require(script.Grids)
 const NamedSignal = require(script.NamedSignal)
+const NoiseUtil = require(script.NoiseUtil)
+const NumberFormatUtil = require(script.NumberFormatUtil)
+const Observable = require(script.Observable)
+const ObservableUtil = require(script.ObservableUtil)
 const SonaSpringUtil = require(script.SonaSpringUtil)
 const SpatialQueryUtil = require(script.SpatialQueryUtil)
+const StateMachine = require(script.StateMachine)
+const TableUtil = require(script.TableUtil)
 const TextPlus = require(script.TextPlus)
+const TweenUtil = require(script.TweenUtil)
 const Typewriter = require(script.Typewriter)
+const WeightedTableUtil = require(script.WeightedTableUtil)
 
 export type RCleanupBin = CleanupUtil.RCleanupBin
 export type ISource<T> = ObservableUtil.ISource<T>
@@ -123,20 +132,49 @@ export type QueryResult = FAH.QueryResult
 export type CustomFont = TextPlus.CustomFont
 export type TextOptions = TextPlus.Options
 
+export type Cleanup = AnimistaUtil.Cleanup
+export type PropertyTable = AnimistaUtil.PropertyTable
+export type SpringInfo = AnimistaUtil.SpringInfo
+export type AnimistaTweenInfo = AnimistaUtil.TInfo
+export type TweenInfo = TweenUtil.TInfo
+export type Grid = Grids.Grid
+export type FbmArgs = NoiseUtil.FbmArgs
+export type ClockFormat = NumberFormatUtil.ClockFormat
+export type Observable<T> = Observable.Observable<T>
+export type FollowerFsm<C, V, A... = ()> = StateMachine.FollowerFsm<C, V, A...>
+export type DriverFsm<C, V, A... = ()> = StateMachine.DriverFsm<C, V, A...>
+export type State<S> = StateMachine.State<S>
+export type StateSource<V, A... = ()> = StateMachine.StateSource<V, A...>
+export type RandomFn = TableUtil.RandomFn
+export type LootTable = WeightedTableUtil.LootTable
+export type LuckContext = WeightedTableUtil.LuckContext
+export type LuckFunction = WeightedTableUtil.LuckFunction
+
 const Devkit = {
     AnimationUtil = require(script.AnimationUtil),
+    AnimistaUtil = AnimistaUtil,
     CameraShakeUtil = require(script.CameraShakeUtil),
     CleanupUtil = CleanupUtil,
+    DeltaCompress = require(script.DeltaCompress),
     FAH = FAH,
+    Grids = Grids,
     Iris = require(script.Iris),
+    LineUtil = require(script.LineUtil),
     NamedSignal = NamedSignal,
+    NoiseUtil = NoiseUtil,
+    NumberFormatUtil = NumberFormatUtil,
+    Observable = Observable,
     ObservableUtil = ObservableUtil,
     SonaSpringUtil = SonaSpringUtil,
     SpatialQueryUtil = SpatialQueryUtil,
     SpringInstance = require(script.SpringInstance),
+    StateMachine = StateMachine,
+    TableUtil = TableUtil,
     Tagged = require(script.Tagged),
     TextPlus = TextPlus,
+    TweenUtil = TweenUtil,
     Typewriter = Typewriter,
+    WeightedTableUtil = WeightedTableUtil,
 }
 
 --[=[

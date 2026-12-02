@@ -15,7 +15,7 @@ local Players           = game:GetService('Players')
 local ReplicatedStorage = game:GetService('ReplicatedStorage')
 
 local View        = require(ReplicatedStorage.Vendor.View)
-local TweenUtil   = require(ReplicatedStorage.Vendor.TweenUtil)
+local TweenUtil   = require(ReplicatedStorage.Devkit.TweenUtil)
 
 local FADE_DURATION = 0.5
 

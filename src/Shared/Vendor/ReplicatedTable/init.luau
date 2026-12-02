@@ -28,9 +28,9 @@
 const ReplicatedStorage = game:GetService('ReplicatedStorage')
 const RunService        = game:GetService('RunService')
 
-const DeltaCompress = require(ReplicatedStorage.Vendor.DeltaCompress)
+const DeltaCompress = require(ReplicatedStorage.Devkit.DeltaCompress)
 const LemonSignal   = require(ReplicatedStorage.Vendor.LemonSignal)
-const TableUtil     = require(ReplicatedStorage.Vendor.TableUtil)
+const TableUtil     = require(ReplicatedStorage.Devkit.TableUtil)
 
 type ChangedSignal = LemonSignal.Signal<any, any?>
 export type OwnerOrUid = Instance | string

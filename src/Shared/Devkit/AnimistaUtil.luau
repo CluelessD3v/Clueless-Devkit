@@ -41,12 +41,10 @@
     One line. One cleanup to drop in a bin (you're using bins/maids/troves... right?)
 ]]
 
-const ReplicatedStorage = game:GetService("ReplicatedStorage")
 const RunService        = game:GetService("RunService")
 const TweenService      = game:GetService("TweenService")
 
-const Devkit = require(ReplicatedStorage.Devkit)
-const SpringInstance = Devkit.SpringInstance
+const SpringInstance = require(script.Parent.SpringInstance)
 
 export type Cleanup = () -> ()
 export type PropertyTable = { [string]: any }

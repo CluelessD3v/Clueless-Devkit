@@ -17,7 +17,7 @@ const Players           = game:GetService("Players")
 const ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 const CleanupUtil = require(ReplicatedStorage.Devkit.CleanupUtil)
-const TweenUtil   = require(ReplicatedStorage.Vendor.TweenUtil)
+const TweenUtil   = require(ReplicatedStorage.Devkit.TweenUtil)
 const Relays      = require(ReplicatedStorage.Relays)
 const Replicate   = Relays.uiCutout.replicate
 

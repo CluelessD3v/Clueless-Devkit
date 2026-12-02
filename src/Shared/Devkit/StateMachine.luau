@@ -31,8 +31,8 @@
 	widens only into one it already satisfies.
 ]]
 
-const LemonSignal = require(script.Parent.LemonSignal)
-const CleanupUtil = require(script.Parent.Parent.Devkit.CleanupUtil)
+const LemonSignal = require(script.Parent.Parent.Vendor.LemonSignal)
+const CleanupUtil = require(script.Parent.CleanupUtil)
 
 const StateMachine = {}
 
