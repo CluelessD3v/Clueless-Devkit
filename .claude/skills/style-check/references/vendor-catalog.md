@@ -53,13 +53,6 @@ Concise wrapper around `TweenService`. Accepts table-based `TweenInfo` definitio
 
 ---
 
-## UpdateEvery
-**Path:** `ReplicatedStorage.Vendor.UpdateEvery`
-
-Standard way to declare per-frame or interval work. Centralised frame-loop batching — safer and more efficient than raw `RunService` connections. Returns a bin-compatible cleanup function. Two forms: `UpdateEvery(60).hertz('PostSimulation', callback)` for rate-limited per-frame work, `UpdateEvery(1).seconds('Heartbeat', callback)` for timed intervals. Always prefer this over a raw `RunService.Heartbeat:Connect`.
-
----
-
 ## Tagged
 **Path:** `ReplicatedStorage.Devkit.Tagged`
 
@@ -102,24 +95,10 @@ A typed proxy that wraps a value and exposes a `Changed` signal. Assigning throu
 
 ---
 
-## Hook
-**Path:** `ReplicatedStorage.Vendor.Hook`
+## NamedSignal
+**Path:** `ReplicatedStorage.Devkit.NamedSignal`
 
-A minimal callback-aggregator. Unlike signals, hooks run inline on the caller's thread — yielding inside a hook yields the caller. Suitable for request/response patterns where a signal would not work. `Hook.new()` returns an object with `call` (fire all registered callbacks), `hook` (register), and `unhook` (remove). Keep `call` private by destructuring — only expose `hook`/`unhook` to consumers.
-
----
-
-## LemonSignal
-**Path:** `ReplicatedStorage.Vendor.LemonSignal`
-
-The signal implementation used by `Observable` and `StateMachine`. Class 3 certified (Scheduler, Speed, Connected, Snapshot, Synchronous, Order). Use `ObservableUtil` for instance and value subscriptions, or `Relay` for named communication. Use directly only when you need a standalone signal not tied to any instance or relay.
-
----
-
-## IASW
-**Path:** `ReplicatedStorage.Vendor.IASW`
-
-Input Action System Wrapper. Maps `KeyCode` bindings to named input actions with support for directional inputs (up/left/down/right/forward/backward), modifiers, press/release thresholds, and magnitude clamping. Use for any rebindable or context-aware input rather than raw `UserInputService` connections.
+Creates local signals whose callback parameters can be named through function types. Observable, StateMachine, and Relay use it internally. Store returned connections in a cleanup bin, and destroy the signal when its owner is done.
 
 ---
 

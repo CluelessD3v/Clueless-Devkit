@@ -17,7 +17,7 @@
 const RunService = game:GetService("RunService")
 
 const CleanupUtil = require(script.Parent.Parent.Devkit.CleanupUtil)
-const LemonSignal = require(script.Parent.LemonSignal)
+const NamedSignal = require(script.Parent.Parent.Devkit.NamedSignal)
 
 export type StatId = string
 
@@ -50,7 +50,7 @@ export type StatObserver = (snapshot: StatSnapshot, previousValue: number) -> ()
 export type StatHandle = {
     target: Instance,
     statId: StatId,
-    changed: LemonSignal.Signal<StatSnapshot, number>,
+    changed: NamedSignal.Signal<StatObserver>,
     get: () -> StatSnapshot,
     getValue: () -> number,
     observe: (callback: StatObserver) -> () -> (),
@@ -103,9 +103,9 @@ const DEFAULT_RATE = 0
 const TICK_RATE = 20
 const BOUND_WRITE_EPSILON = 0.0001
 
-const statChanged = LemonSignal.new() :: LemonSignal.Signal<Instance, StatId, number, number, number, StatSnapshot>
-const statDepleted = LemonSignal.new() :: LemonSignal.Signal<Instance, StatId>
-const modifierChanged = LemonSignal.new() :: LemonSignal.Signal<Instance, StatId, string, ModifierData?>
+const statChanged = NamedSignal.new() :: NamedSignal.Signal<(target: Instance, statId: StatId, value: number, max: number, previousValue: number, snapshot: StatSnapshot) -> ()>
+const statDepleted = NamedSignal.new() :: NamedSignal.Signal<(target: Instance, statId: StatId) -> ()>
+const modifierChanged = NamedSignal.new() :: NamedSignal.Signal<(target: Instance, statId: StatId, modifierName: string, modifier: ModifierData?) -> ()>
 
 const statsByTarget = {} :: { [Instance]: { [StatId]: RuntimeStat } }
 const destroyingConnections = {} :: { [Instance]: RBXScriptConnection }
@@ -1224,7 +1224,7 @@ function StatUtil.getModifiers(target: Instance, statId: StatId): { [string]: Mo
 end
 
 createHandle = function(target: Instance, statId: StatId): StatHandle
-    const changed = LemonSignal.new() :: LemonSignal.Signal<StatSnapshot, number>
+    const changed = NamedSignal.new() :: NamedSignal.Signal<StatObserver>
     const runtime = requireStat(target, statId, "createHandle")
     table.insert(runtime.cleanupBin, StatUtil.observe(target, statId, function(snapshot: StatSnapshot, previousValue: number)
         changed:Fire(snapshot, previousValue)

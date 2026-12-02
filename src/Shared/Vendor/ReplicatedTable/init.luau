@@ -29,10 +29,10 @@ const ReplicatedStorage = game:GetService('ReplicatedStorage')
 const RunService        = game:GetService('RunService')
 
 const DeltaCompress = require(ReplicatedStorage.Devkit.DeltaCompress)
-const LemonSignal   = require(ReplicatedStorage.Vendor.LemonSignal)
+const NamedSignal   = require(ReplicatedStorage.Devkit.NamedSignal)
 const TableUtil     = require(ReplicatedStorage.Devkit.TableUtil)
 
-type ChangedSignal = LemonSignal.Signal<any, any?>
+type ChangedSignal = NamedSignal.Signal<(current: any, previous: any?) -> ()>
 export type OwnerOrUid = Instance | string
 type RecipientResolver = (ownerOrUid: OwnerOrUid) -> { Player }
 type AccessorKey = string | number
@@ -756,7 +756,7 @@ function ReplicatedTable.new<T>(streamId: string, config: { unreliable: boolean?
         @within Stream
         @param ownerOrUid OwnerOrUid -- Key whose mirrored data should be observed.
         @param accessor string? -- Dot path to observe; nil observes the root table.
-        @return LemonSignal -- Signal that fires with `(newValue, oldValue)`.
+        @return NamedSignal -- Signal that fires with `(newValue, oldValue)`.
     ]=]
     function streamApi.changed(ownerOrUid: OwnerOrUid, accessor: string?): ChangedSignal
         const accessorKey = normalizeAccessor(accessor)
@@ -765,7 +765,7 @@ function ReplicatedTable.new<T>(streamId: string, config: { unreliable: boolean?
         signal = ownerSignals[accessorKey]
         if signal then return signal end
 
-        signal = LemonSignal.new()
+        signal = NamedSignal.new()
         ownerSignals[accessorKey] = signal
 
         return signal

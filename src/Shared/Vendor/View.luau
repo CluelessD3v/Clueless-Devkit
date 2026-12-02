@@ -13,9 +13,9 @@
 const ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 const CleanupUtil = require(ReplicatedStorage.Devkit.CleanupUtil)
-const LemonSignal = require(ReplicatedStorage.Vendor.LemonSignal)
+const NamedSignal = require(ReplicatedStorage.Devkit.NamedSignal)
 
-type Signal<T...> = LemonSignal.Signal<T...>
+type Signal<T...> = NamedSignal.GenericSignal<T...>
 
 export type BaseViewController = {
     name: string,
@@ -46,9 +46,9 @@ export type ViewParams<T...> = {
 
 const View = {}
 
-View.viewMounting = LemonSignal.new() :: Signal<BaseViewController>
-View.viewMounted = LemonSignal.new() :: Signal<BaseViewController>
-View.viewDismounted = LemonSignal.new() :: Signal<BaseViewController>
+View.viewMounting = NamedSignal.new() :: Signal<BaseViewController>
+View.viewMounted = NamedSignal.new() :: Signal<BaseViewController>
+View.viewDismounted = NamedSignal.new() :: Signal<BaseViewController>
 View.kind = "View"
 
 --[=[
@@ -68,9 +68,9 @@ View.kind = "View"
     @return BaseViewController -- Base controller ready for direct extension.
 ]=]
 function View.new<T...>(name: string, params: ViewParams<T...>): BaseViewController
-    const mounting = LemonSignal.new() :: Signal<BaseViewController>
-    const mounted = LemonSignal.new() :: Signal<BaseViewController>
-    const dismounted = LemonSignal.new() :: Signal<BaseViewController>
+    const mounting = NamedSignal.new() :: Signal<BaseViewController>
+    const mounted = NamedSignal.new() :: Signal<BaseViewController>
+    const dismounted = NamedSignal.new() :: Signal<BaseViewController>
 
     const controller = {
         name = name,

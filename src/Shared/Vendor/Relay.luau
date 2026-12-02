@@ -49,9 +49,9 @@ local RunService = game:GetService("RunService")
 local isServer = RunService:IsServer()
 local isClient = RunService:IsClient()
 
-local LemonSignal = require(game:GetService("ReplicatedStorage").Vendor.LemonSignal)
+const NamedSignal = require(game:GetService("ReplicatedStorage").Devkit.NamedSignal)
 
-type Connection = LemonSignal.Connection
+type Connection<T...> = NamedSignal.Connection<(T...) -> ()>
 
 export type Wire<T...> = {
 	Fire: (self: Wire<T...>, T...) -> (),
@@ -63,8 +63,8 @@ export type Wire<T...> = {
 	Invoke: (self: Wire<T...>, T...) -> ...any,
 	OnInvoke: (self: Wire<T...>, handler: (player: Player, T...) -> ...any) -> (),
 
-	Connect: (self: Wire<T...>, handler: (T...) -> ()) -> Connection,
-	Once: (self: Wire<T...>, handler: (T...) -> ()) -> Connection,
+	Connect: (self: Wire<T...>, handler: (T...) -> ()) -> Connection<T...>,
+	Once: (self: Wire<T...>, handler: (T...) -> ()) -> Connection<T...>,
 	Wait: (self: Wire<T...>) -> T...,
 	Destroy: (self: Wire<T...>) -> (),
 	networkId: string,
@@ -77,8 +77,8 @@ export type EventWire<T...> = {
 	FireLocally: (self: EventWire<T...>, T...) -> (),
 	SetAllowClientReplication: (self: EventWire<T...>, allowed: boolean) -> (),
 
-	Connect: (self: EventWire<T...>, handler: (T...) -> ()) -> Connection,
-	Once: (self: EventWire<T...>, handler: (T...) -> ()) -> Connection,
+	Connect: (self: EventWire<T...>, handler: (T...) -> ()) -> Connection<T...>,
+	Once: (self: EventWire<T...>, handler: (T...) -> ()) -> Connection<T...>,
 	Wait: (self: EventWire<T...>) -> T...,
 	Destroy: (self: EventWire<T...>) -> (),
 	networkId: string,
@@ -118,7 +118,7 @@ function Relay.new<T...>(name: string, config: { enableClientReplicationToServer
 	local connections: { RBXScriptConnection } = {}
 	local clientReplicationAllowed = config ~= nil and config.enableClientReplicationToServer == true
 
-	local signal = LemonSignal.new()
+	const signal: NamedSignal.Signal<(...any) -> ()> = NamedSignal.new()
 	local remoteHookedClient = false
 
 	if isServer then

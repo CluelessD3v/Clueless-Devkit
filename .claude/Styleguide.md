@@ -308,7 +308,7 @@ The `match` state needs a per-frame hazard tick and a delayed transition to `mat
 
 ```lua
 -- RoundCycle.luau  (onReady — manual bin management)
-local UpdateEvery = require(ReplicatedStorage.Vendor.UpdateEvery)
+const RunService = game:GetService("RunService")
 
 function RoundCycle.onReady()
     local roundBin = {}
@@ -320,9 +320,14 @@ function RoundCycle.onReady()
             spawnHazard(Vector3.new(0, 5, 0))
             spawnHazard(Vector3.new(10, 5, -10))
 
-            table.insert(roundBin, UpdateEvery(1).seconds('PostSimulation', function()
-                for _, hazard in CollectionService:GetTagged('Hazard') do
-                    -- proximity damage logic
+            local elapsed = 0
+            table.insert(roundBin, RunService.PostSimulation:Connect(function(dt: number)
+                elapsed += dt
+                while elapsed >= 1 do
+                    elapsed -= 1
+                    for _, hazard in CollectionService:GetTagged('Hazard') do
+                        -- proximity damage logic
+                    end
                 end
             end))
 
@@ -346,6 +351,7 @@ The manual `CleanupUtil.empty(roundBin)` at the top of every branch is the right
 
 ```lua
 -- RoundCycle.luau  (onReady — refactored to StateMachine)
+const RunService = game:GetService("RunService")
 local StateMachine = require(ReplicatedStorage.Devkit.StateMachine)
 
 type RoundCtx = {}
@@ -365,9 +371,14 @@ function RoundCycle.onReady()
             spawnHazard(Vector3.new(0, 5, 0))
             spawnHazard(Vector3.new(10, 5, -10))
 
-            table.insert(self.bin, UpdateEvery(1).seconds('PostSimulation', function()
-                for _, hazard in CollectionService:GetTagged('Hazard') do
-                    -- proximity damage
+            local elapsed = 0
+            table.insert(self.bin, RunService.PostSimulation:Connect(function(dt: number)
+                elapsed += dt
+                while elapsed >= 1 do
+                    elapsed -= 1
+                    for _, hazard in CollectionService:GetTagged('Hazard') do
+                        -- proximity damage
+                    end
                 end
             end))
 
@@ -392,7 +403,7 @@ When you need bin-scoped cleanup on a single attribute without multiple named st
 ```lua
 StateMachine.attributeChanged(GameState, 'RoundState', function(bin, state: string)
     if state == 'match' then
-        table.insert(bin, UpdateEvery(60).hertz('PostSimulation', syncLeaderboard))
+        table.insert(bin, RunService.PostSimulation:Connect(syncLeaderboard))
     end
 end)
 ```
@@ -552,7 +563,6 @@ Key utilities in `src/Shared/Devkit/` and `src/Shared/Vendor/`:
 | **StateMachine** | FSM wrapper around attributes and ValueObjects. Covered in [State pattern](#state-pattern). |
 | **ObservableUtil** | Devkit subscriptions and scoped observers. Covered in [ObservableUtil](#observableutil). |
 | **CleanupUtil** | Devkit bin cleanup and nested ownership. Covered in [Bin pattern](#bin-pattern). |
-| **UpdateEvery** | Default way to declare frame by frame updates. It's a centralised frame-loop batching. Returns a bin-compatible cleanup function. |
 | **ReplicatedEvent** | Unified `RemoteEvent`/`BindableEvent`/`RemoteFunction` wrapper. Covered in [Replication](#replication). |
 | **SpatialQueryUtil** | Stateful zone queries that fire `entered`/`exited` signals automatically. |
 
@@ -675,7 +685,7 @@ dangerZone.exited:Connect(function(player: Player)
 end)
 
 -- Poll each frame — pass the current CFrame and size so the zone can move
-table.insert(bin, UpdateEvery(60).hertz('PostSimulation', function()
+table.insert(bin, RunService.PostSimulation:Connect(function()
     dangerZone.get(hazardPart:GetPivot(), hazardPart.Size)
 end))
 

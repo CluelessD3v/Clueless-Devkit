@@ -18,7 +18,6 @@
 
 local RunService = game:GetService("RunService")
 local ReplicatedEvent = require(script.Parent.Relay)
-local UpdateEvery = require(script.Parent.UpdateEvery)
 
 -- =================
 -- SHARED TYPES
@@ -451,22 +450,30 @@ if RunService:IsClient() then
 	-- CLIENT ANIMATION LOOP
 	-- =================
 
-	UpdateEvery(25).hertz("PreRender", function(_dt)
-		if next(activeHighlights) == nil then
-			return
-		end
+	const ANIMATION_INTERVAL = 1 / 25
+	local animationElapsed = 0
 
-		local alpha = math.sin(tick() * math.pi * Config.ANIMATION_FREQUENCY)
-		local transparency = math.map(
-			alpha,
-			-1, 1,
-			Config.ANIMATION_MIN_TRANSPARENCY,
-			Config.ANIMATION_MAX_TRANSPARENCY
-		)
+	-- This connection lasts for the client session, like the network listeners above.
+	RunService.PreRender:Connect(function(dt: number)
+		animationElapsed += dt
+		while animationElapsed >= ANIMATION_INTERVAL do
+			animationElapsed -= ANIMATION_INTERVAL
+			if next(activeHighlights) == nil then
+				continue
+			end
 
-		for _, record in activeHighlights do
-			if record.animated then
-				record.highlight.FillTransparency = transparency
+			const alpha = math.sin(tick() * math.pi * Config.ANIMATION_FREQUENCY)
+			const transparency = math.map(
+				alpha,
+				-1, 1,
+				Config.ANIMATION_MIN_TRANSPARENCY,
+				Config.ANIMATION_MAX_TRANSPARENCY
+			)
+
+			for _, record in activeHighlights do
+				if record.animated then
+					record.highlight.FillTransparency = transparency
+				end
 			end
 		end
 	end)

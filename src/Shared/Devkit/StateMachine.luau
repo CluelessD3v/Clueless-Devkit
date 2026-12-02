@@ -31,7 +31,7 @@
 	widens only into one it already satisfies.
 ]]
 
-const LemonSignal = require(script.Parent.Parent.Vendor.LemonSignal)
+const NamedSignal = require(script.Parent.NamedSignal)
 const CleanupUtil = require(script.Parent.CleanupUtil)
 
 const StateMachine = {}
@@ -46,7 +46,7 @@ const StateMachine = {}
 export type FollowerFsm<C, V, A... = ()> = {
 	context: C,
 	bin: { [any]: any },
-	changed: LemonSignal.Signal<(V, V?, A...)>,
+	changed: NamedSignal.GenericSignal<(V, V?, A...)>,
 	getCurrentState: () -> V,
 	start: () -> (),
 	destroy: () -> (),
@@ -111,7 +111,7 @@ const function build<C, V, S>(
 	const self = {
 		context = context,
 		bin = CleanupUtil.nest(binRoot),
-		changed = LemonSignal.new(),
+		changed = NamedSignal.new(),
 	} :: any
 
 	const queue: { QueueEntry<V> } = {}

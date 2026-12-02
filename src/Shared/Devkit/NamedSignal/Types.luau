@@ -87,8 +87,8 @@ type function SignalWaitSignature(signal: type, signature: type, fallback: type)
 end
 
 -- Connection Type --
-export type Connection<Signature = () -> ()> = {
-	read Signal: Signal<Signature>,
+type BaseConnection<Connection, Source, Signature> = {
+	read Signal: Source,
 	read Connected: boolean,
 	read Callback: Signature,
 
@@ -96,35 +96,39 @@ export type Connection<Signature = () -> ()> = {
 		--[[
 			Disconnects the <code>Connection</code> from the <code>Signal</code>.
 		]]
-		function(self: Connection<Signature>): () end
+		function(self: Connection): () end
 	),
 	read DisconnectNow: typeof(
 		--[[
 			The immediate mode equivalent of <code>Connection:Disconnect()</code>.
 		]]
-		function(self: Connection<Signature>): () end
+		function(self: Connection): () end
 	),
 
 	read Reconnect: typeof(
 		--[[
 			Reconnects the <code>Connection</code> to the <code>Signal</code>.
 		]]
-		function(self: Connection<Signature>): () end
+		function(self: Connection): () end
 	),
 	read ReconnectNow: typeof(
 		--[[
 			The immediate mode equivalent of <code>Connection:Reconnect()</code>.
 		]]
-		function(self: Connection<Signature>): () end
+		function(self: Connection): () end
 	),
 
 	read Destroy: typeof(
 		--[[
 			Destroys the <code>Connection</code>.
 		]]
-		function(self: Connection<Signature>): () end
+		function(self: Connection): () end
 	),
 }
+
+export type Connection<Signature = () -> ()> = BaseConnection<Connection<Signature>, Signal<Signature>, Signature>
+
+type GenericConnection<Params...> = BaseConnection<GenericConnection<Params...>, GenericSignal<Params...>, (Params...) -> ()>
 
 export type InternalConnection = internal<Connection> & {
 	_prev: InternalConnection?,
@@ -222,7 +226,7 @@ export type InternalSignal = Signal & {
 	},
 }
 
-export type GenericSignal<Params... = ...unknown> = BaseSignal<GenericSignal<Params...>, Connection<(Params...) -> ()>, (Params...) -> ()> & {
+export type GenericSignal<Params... = ...unknown> = BaseSignal<GenericSignal<Params...>, GenericConnection<Params...>, (Params...) -> ()> & {
 	-- Generic Signatures
 	read Fire: typeof(
 		--[[
@@ -240,13 +244,13 @@ export type GenericSignal<Params... = ...unknown> = BaseSignal<GenericSignal<Par
 		--[[
 			Yields the calling thread until the <code>Signal</code> fires, and returns any arguments provided by it.
 		]]
-		function(self: GenericSignal<Params...>, ...: Params...) end
+		function(self: GenericSignal<Params...>): Params... return nil :: any end
 	),
 	read WaitNow: typeof(
 		--[[
 			The immediate mode equivalent of <code>Signal:Wait()</code>.
 		]]
-		function(self: GenericSignal<Params...>, ...: Params...) end
+		function(self: GenericSignal<Params...>): Params... return nil :: any end
 	),
 }
 

@@ -177,13 +177,13 @@ SpringInstance.wait(instance, 'Property')  -- yields until settled
 
 For animations that need a precise duration, reversal, or cyclic behaviour, use `TweenUtil` instead. Never use raw `TweenService`.
 
-### `UpdateEvery`
+### Frame loops
 
-Standard way to declare per-frame or interval work. Returns a bin-compatible cleanup function.
+Connect to the appropriate RunService event and keep the connection in the owning bin.
 
 ```lua
-table.insert(bin, UpdateEvery(60).hertz('PostSimulation', callback))
-table.insert(bin, UpdateEvery(1).seconds('Heartbeat', callback))
+const RunService = game:GetService("RunService")
+table.insert(bin, RunService.PostSimulation:Connect(callback))
 ```
 
 ### `Tagged`

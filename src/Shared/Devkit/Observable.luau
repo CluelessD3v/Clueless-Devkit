@@ -1,20 +1,20 @@
 -- ============================================================
 -- Observable
 -- A lightweight proxy that wraps a value and exposes a typed
--- LemonSignal `Changed` fired whenever the stored value is
+-- NamedSignal `Changed` fired whenever the stored value is
 -- updated.  Assigning through the proxy fires the signal;
 -- calling the observable as a function silently updates the
 -- value without notifying listeners.
 -- ============================================================
 
-local Signal = require(game.ReplicatedStorage.Vendor.LemonSignal)
+const NamedSignal = require(script.Parent.NamedSignal)
 
 -- ------------------------------------------------------------ Types
 
 -- Internal store; never exposed directly to callers.
 type Store<T> = {
 	Value:           T,
-	Changed:         typeof(Signal.new()),
+	Changed:         NamedSignal.Signal<(current: T, previous: T?) -> ()>,
 	FireIfSameValue: boolean,
 	Destroy:         () -> (),
 }
@@ -95,7 +95,7 @@ end
 	    health.Destroy()     -- disconnects all listeners and frees the signal
 ]]
 function Observable.new<T>(value: T, skip: boolean?): Observable<T>
-	local changed = Signal.new()
+	const changed: NamedSignal.Signal<(current: T, previous: T?) -> ()> = NamedSignal.new()
 
 	local self = {
 		Value           = value,

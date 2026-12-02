@@ -12,14 +12,12 @@ const ReplicatedStorage = game:GetService('ReplicatedStorage')
 const UserInputService  = game:GetService('UserInputService')
 const Workspace         = game:GetService('Workspace')
 
-const LemonSignal = require(ReplicatedStorage.Vendor.LemonSignal)
-
-type Signal<T...> = LemonSignal.Signal<T...>
+const NamedSignal = require(ReplicatedStorage.Devkit.NamedSignal)
 
 export type DeviceType = 'pc' | 'gamepad' | 'mobile'
 export type ObserveCallback = (device: DeviceType, previousDevice: DeviceType?) -> ()
 
-const deviceChanged = LemonSignal.new() :: Signal<DeviceType, DeviceType?>
+const deviceChanged = NamedSignal.new() :: NamedSignal.Signal<ObserveCallback>
 local currentDevice: DeviceType
 
 const function toDeviceType(inputType: Enum.UserInputType): DeviceType

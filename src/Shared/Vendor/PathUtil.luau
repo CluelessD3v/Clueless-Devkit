@@ -2,7 +2,7 @@
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PathfindingService = game:GetService("PathfindingService")
-local LemonSignal = require(ReplicatedStorage.Vendor.LemonSignal)
+const NamedSignal = require(ReplicatedStorage.Devkit.NamedSignal)
 
 export type Waypoint = {
 	position: Vector3,
@@ -11,7 +11,7 @@ export type Waypoint = {
 }
 
 export type FinishedReason = 'timeout' | 'reached'
-local moveToFinished = LemonSignal.new() :: LemonSignal.Signal<PVInstance, Vector3, FinishedReason>
+local moveToFinished = NamedSignal.new() :: NamedSignal.Signal<(instance: PVInstance, goal: Vector3, reason: FinishedReason) -> ()>
 
 local PathUtil = {
 	moveToFinished = moveToFinished
