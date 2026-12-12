@@ -33,8 +33,12 @@ utility is needed; requiring CleanupUtil does not initialize the full facade.
 
 **Path:** `ReplicatedStorage.Devkit.ResumeAfter`; public access: `Devkit.ResumeAfter`.
 
+ResumeAfter lets you wait for several things at once. `all` resumes your
+thread when every input finishes. `first` resumes it as soon as one finishes
+and disconnects the other listeners.
+
 Both calls return immediately. Save the returned bin alongside the sequence
-thread, then call `coroutine.yield()` in that thread:
+thread, then call `coroutine.yield()` on the next line in that thread:
 
 ```lua
 bin.fade = Devkit.ResumeAfter.all(fadeIn, slideIn)
@@ -44,9 +48,8 @@ bin.buttons = Devkit.ResumeAfter.first(play.Activated, back.Activated)
 coroutine.yield()
 ```
 
-`all` resumes the caller after every input finishes. `first` resumes it once
-and disconnects the other listeners. Empty the parent bin to cancel the
-sequence and its remaining functions. The caller owns playback.
+Empty the parent bin to cancel the sequence and its remaining functions.
+The caller owns playback.
 
 ---
 

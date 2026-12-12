@@ -5,8 +5,16 @@
     Author: Clueless_Dev (1761758398)
     Updated: 26/12/11
 
-    Say you want to fade a menu in, then wait for the player to click
-    either button. I prefer to write those steps in the order they happen:
+    ResumeAfter lets you wait for signals, tweens, sounds, animation tracks,
+    and functions in the same call. I use it to write each step in the order
+    it happens without having to chain promises.
+
+    first() resumes your thread as soon as one input finishes. all() waits
+    for every input to finish. Both return a bin of connections and threads
+    right away. Save it, then call coroutine.yield() on the next line.
+
+    Say we want to fade a menu in and slide it into place at the same time.
+    Once both tweens finish, we'll wait for a click on either button:
 
         const resumeAfter = Devkit.ResumeAfter
         const bin: Devkit.RCleanupBin = {}
@@ -19,12 +27,9 @@
             coroutine.yield()
         end)
 
-    Neither call yields. Save the returned bin, then call coroutine.yield()
-    on the very next line. This gives you a chance to keep the connections
-    and threads before you suspend the sequence.
-
-    If the menu closes early, Devkit.CleanupUtil.empty(bin) cancels the
-    sequence and cleans up both waits. The menu still owns the tweens.
+    We yield outside the call so we can save the handles before the thread
+    pauses. If the menu closes early, Devkit.CleanupUtil.empty(bin) cancels
+    the sequence and disconnects its listeners. The menu still owns the tweens.
 
     Pass a tween, sound, or animation track to play it, or pass its signal
     to wait for something already playing. Functions run in deferred threads.
@@ -131,9 +136,9 @@ end
 	first
 	=====
 
-	Save the returned bin, then call `coroutine.yield()`. The first input
-	to finish resumes you once. If a click beats a tween, we disconnect
-	our listeners and the tween keeps playing.
+	Resume the caller once, as soon as one input finishes. Save the returned
+	bin, then call `coroutine.yield()` on the next line. If a click beats a
+	tween, we disconnect our listeners and the tween keeps playing.
 
 	@return Handles -- Keep this bin if you want to cancel unfinished functions.
 
@@ -148,9 +153,9 @@ end
 	all
 	===
 
-	Save the returned bin, then call `coroutine.yield()`. Each input has to
-	finish once. A function error ends the wait early. With no inputs,
-	the caller resumes on the next scheduler cycle.
+	Resume the caller once every input has finished. Save the returned bin,
+	then call `coroutine.yield()` on the next line. A function error ends the
+	wait early. With no inputs, the caller resumes on the next scheduler cycle.
 
 	@return Handles -- The caller owns the connections and deferred threads.
 ]=]

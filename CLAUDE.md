@@ -153,8 +153,12 @@ sources and `IObservable<T>` for objects exposing `Value` and `Changed`.
 
 ### `Devkit.ResumeAfter`
 
-`first` and `all` return a cleanup bin immediately. Save it and call
+Use `ResumeAfter` to wait for signals, tweens, sounds, animation tracks, or
+functions together. `first` resumes your thread when one finishes. `all` waits
+for every input. Both return a cleanup bin immediately. Save it and call
 `coroutine.yield()` on the next line, in the same thread.
+
+Here we play both tweens together, then wait for either button:
 
 ```lua
 const bin: Devkit.RCleanupBin = {}
@@ -167,7 +171,6 @@ bin.sequence = task.defer(function()
 end)
 ```
 
-The first yield waits for both tweens. The second waits for either click.
 If the menu closes early, `Devkit.CleanupUtil.empty(bin)` cancels the sequence
 and cleans its listeners and deferred threads. Manage playback separately.
 For function inputs, `assert(coroutine.yield())` propagates a callback error.
