@@ -547,7 +547,8 @@ Key utilities in `src/Shared/Devkit/` and `src/Shared/Vendor/`:
 
 | Module | Purpose |
 |--------|---------|
-| **SpringInstance** | Default animation/tween tool. Self-cleaning, one-liner friendly. |
+| **SpringInstance** | Retarget a moving property while keeping its velocity. |
+| **Tween** | Use `target` for immediate playback, `create` for manual playback, and `easeValue` for numbers. |
 | **AnimationUtil** | Animation track cache. Treats `Animation` instances as typed track keys. |
 | **Tagged** | CollectionService helpers. Default for querying tagged descendants. |
 | **SimpleRagdoll** | Applies/removes `BallSocketConstraint` ragdoll on any character. |
@@ -562,10 +563,8 @@ Key utilities in `src/Shared/Devkit/` and `src/Shared/Vendor/`:
 
 ### SpringInstance
 
-The default tool for any property animation. Two reasons it replaces `TweenService`:
-
-1. **Self-cleaning** — the spring destroys itself once it reaches its target. No connection to store in a bin.
-2. **Retargetable** — calling `.target` again on the same instance reuses the running spring, preserving velocity. Interrupting an animation mid-way feels natural.
+Springs keep their velocity when you change the target. Use `Devkit.Tween`
+instead when the animation needs to finish in a specific amount of time.
 
 ```lua
 -- One-liner: slide a frame in, no cleanup needed
@@ -574,14 +573,19 @@ SpringInstance.target(frame, 8, 0.85, { Position = UDim2.fromScale(0.5, 0.5) })
 -- Retarget mid-animation — the spring carries its current velocity into the new target
 SpringInstance.target(frame, 8, 0.85, { Position = UDim2.fromScale(0.5, 0.8) })
 
--- Yield until the spring sleeps (optional — only needed if you must sequence work after)
+-- Wait for the position to settle, including any pending delay.
 SpringInstance.wait(frame, 'Position')
 
--- Kill immediately (e.g. on cleanup)
+-- Start later and keep the cleanup in case the menu closes.
+const info: Devkit.SpringInfo = { frequency = 18, damping = 0.8, delayTime = 0.15 }
+bin.hover = SpringInstance.target(scale, info, { Scale = 1.1 })
+
+-- Stop every property on the frame, including delayed targets.
 SpringInstance.stop(frame)
 ```
 
-`frequency` controls oscillations per second (higher = snappier). `damping` controls convergence — `1` is critically damped (no overshoot), values below `1` overshoot and bounce.
+`frequency` is in radians per second. Higher values give a quicker response.
+Use `damping = 1` for critical damping or a lower value for some bounce.
 
 ---
 

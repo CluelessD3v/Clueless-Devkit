@@ -63,14 +63,25 @@ State lifetimes use `CleanupUtil` bins. Use `ObservableUtil.attributeChanged` fo
 ## SpringInstance
 **Path:** `ReplicatedStorage.Devkit.SpringInstance`
 
-The default tool for feel-driven property animations — UI elements sliding in, hover responses, swoops. Self-cleaning (destroys when settled) and retargetable mid-flight (carries velocity), so interrupting one animation into another feels natural. Use `SpringInstance.target(instance, frequency, damping, { Property = value })`. `frequency` = oscillations/second (higher is snappier); `damping = 1` is critically damped (no overshoot), below `1` bounces. Use `SpringInstance.wait` to yield until settled, `SpringInstance.stop` to cancel. Prefer this over `TweenUtil` for anything where the destination matters more than the duration.
+Use a spring for properties that may change direction while they're moving.
+`SpringInstance.target(frame, 18, 0.8, goals)` keeps the current velocity when
+you change the target. Frequency is in radians per second. For a delayed start,
+use `SpringInstance.target(frame, { frequency = 18, damping = 0.8, delayTime = 0.1 }, goals)`.
+
+Keep the returned cleanup in a bin to cancel just that call's remaining work.
+`wait` includes pending delays. `stop` cancels all springs and delays on the instance.
 
 ---
 
-## TweenUtil
-**Path:** `ReplicatedStorage.Devkit.TweenUtil`
+## Tween
+**Path:** `ReplicatedStorage.Devkit.Tween`
 
-Concise wrapper around `TweenService`. Accepts table-based `TweenInfo` definitions so you don't need to construct `TweenInfo` manually. Also provides lightweight number easing via `Heartbeat` for custom animation logic. Use for animations that need a precise duration, reversal, or cyclic behaviour. Never use raw `TweenService` directly — always go through `TweenUtil`.
+Use `Devkit.Tween` for timed animations, repeats, and reversals. Pass the
+instance, goals, and optionally a TweenInfo or a table such as `{ Time = 0.25 }`.
+
+`target` plays immediately and returns a cleanup. `create` returns an unplayed
+tween you own, so you can connect `Completed` or pass it to `ResumeAfter`.
+Use `easeValue` for numbers you want to read each frame.
 
 ---
 

@@ -188,17 +188,32 @@ state body runs. The same observer choices exist for ValueObjects through
 
 ### `SpringInstance`
 
-Use for one-off, feel-driven animations — openings, hover responses, swooshes, anything where the destination matters more than the duration. Self-cleaning (destroys when settled) and retargetable mid-flight (carries velocity).
+Use a spring when you might change the target while a property is still moving.
+It keeps its velocity when you retarget it and disconnects when it settles.
 
 ```lua
-SpringInstance.target(frame, frequency, damping, { Property = targetValue })
-SpringInstance.stop(instance)
-SpringInstance.wait(instance, 'Property')  -- yields until settled
+SpringInstance.target(frame, 18, 0.8, { Position = targetPosition })
+const info: Devkit.SpringInfo = { frequency = 18, damping = 0.8, delayTime = 0.15 }
+bin.hover = SpringInstance.target(scale, info, { Scale = 1.1 })
 ```
 
-`frequency` = oscillations per second (higher = snappier). `damping = 1` is critically damped (no overshoot); below `1` bounces.
+`frequency` is in radians per second. A damping ratio of 1 is critically damped.
+`wait` includes pending delays. The cleanup stops only properties still owned by
+that call. Use `SpringInstance.stop(instance)` to stop the whole instance.
 
-For animations that need a precise duration, reversal, or cyclic behaviour, use `TweenUtil` instead. Never use raw `TweenService`.
+### `Devkit.Tween`
+
+Use `Devkit.Tween` for timed animations, reversals, and repeats. Both `create`
+and `target` take the instance, properties, and an optional TweenInfo or table.
+
+```lua
+bin.fade = Devkit.Tween.target(frame, { BackgroundTransparency = 1 }, { Time = 0.25 })
+```
+
+`target` plays immediately and returns cleanup. Use `create` for a tween you
+play and destroy yourself, including tweens passed to `ResumeAfter`.
+Use `easeValue` when you need each intermediate number in a callback.
+Use these helpers instead of calling `TweenService` directly.
 
 ### Frame loops
 

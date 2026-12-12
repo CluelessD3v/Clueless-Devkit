@@ -15,7 +15,7 @@ local Players           = game:GetService('Players')
 local ReplicatedStorage = game:GetService('ReplicatedStorage')
 
 local View        = require(ReplicatedStorage.Vendor.View)
-local TweenUtil   = require(ReplicatedStorage.Devkit.TweenUtil)
+const Tween       = require(ReplicatedStorage.Devkit.Tween)
 
 local FADE_DURATION = 0.5
 
@@ -54,8 +54,9 @@ local FadeInFadeOut = View.new('FadeInFadeOut', {
 			return
 		end
 
-		local tween = TweenUtil.createTween(frame, { BackgroundTransparency = 1 }, { Time = FADE_DURATION })
+		const tween = Tween.create(frame, { BackgroundTransparency = 1 }, { Time = FADE_DURATION })
 		tween.Completed:Once(function()
+			tween:Destroy()
 			gui:Destroy()
 		end)
 		tween:Play()

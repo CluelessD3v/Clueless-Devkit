@@ -2,7 +2,7 @@
     UICutoutHighlight (Shared)
     ==========================
     Author: Clueless_Dev (1761758398)
-    Updated: 26/12/02
+    Updated: 26/12/12
 
     Animates a shared frame overlay to highlight a target UI element.
     Supports client-only and server-replicated usage.
@@ -17,7 +17,7 @@ const Players           = game:GetService("Players")
 const ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 const CleanupUtil = require(ReplicatedStorage.Devkit.CleanupUtil)
-const TweenUtil   = require(ReplicatedStorage.Devkit.TweenUtil)
+const Tween       = require(ReplicatedStorage.Devkit.Tween)
 const Relays      = require(ReplicatedStorage.Relays)
 const Replicate   = Relays.uiCutout.replicate
 
@@ -146,13 +146,13 @@ const function tweenCutout(targetPosition: UDim2, targetSize: UDim2, info: UICut
 
     const tweenInfo = { Time = duration, EasingStyle = Enum.EasingStyle.Sine, EasingDirection = Enum.EasingDirection.Out }
 
-    table.insert(bin, TweenUtil.createTween(
+    table.insert(bin, Tween.create(
         CutoutFrame,
         { Size = scaledSize, Position = adjustedPosition },
         tweenInfo
     ))
 
-    table.insert(bin, TweenUtil.createTween(
+    table.insert(bin, Tween.create(
         CutoutFrame.UIStroke,
         { Transparency = vignette },
         tweenInfo
@@ -161,7 +161,7 @@ const function tweenCutout(targetPosition: UDim2, targetSize: UDim2, info: UICut
     if cornerRadius then
         const corner = CutoutFrame:FindFirstChildOfClass("UICorner")
         if corner then
-            table.insert(bin, TweenUtil.createTween(
+            table.insert(bin, Tween.create(
                 corner,
                 { CornerRadius = cornerRadius },
                 tweenInfo
@@ -213,7 +213,7 @@ function UICutout.unHighlightUI(playersToReplicate: {Player}?, skipAnimation: bo
         return
     end
 
-    const tween = TweenUtil.createTween(
+    const tween = Tween.create(
         CutoutFrame.UIStroke,
         { Transparency = 1 },
         { Time = 0.2, EasingStyle = Enum.EasingStyle.Sine, EasingDirection = Enum.EasingDirection.Out }

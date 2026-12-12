@@ -3,14 +3,13 @@
     Devkit (Shared)
     ===============
     Author: Clueless_Dev (1761758398)
-    Updated: 26/12/11
+    Updated: 26/12/12
 
     Shared utilities, lifecycle bootstrapping, and public types.
 ]]
 
 const RunService = game:GetService("RunService")
 
-const AnimistaUtil = require(script.AnimistaUtil)
 const CleanupUtil = require(script.CleanupUtil)
 const FAH = require(script.FAH)
 const Grids = require(script.Grids)
@@ -22,10 +21,11 @@ const ObservableUtil = require(script.ObservableUtil)
 const RichText = require(script.RichText)
 const SonaSpringUtil = require(script.SonaSpringUtil)
 const SpatialQueryUtil = require(script.SpatialQueryUtil)
+const SpringInstance = require(script.SpringInstance)
 const StateMachine = require(script.StateMachine)
 const TableUtil = require(script.TableUtil)
 const TextPlus = require(script.TextPlus)
-const TweenUtil = require(script.TweenUtil)
+const Tween = require(script.Tween)
 const Typewriter = require(script.Typewriter)
 const WeightedTableUtil = require(script.WeightedTableUtil)
 
@@ -135,11 +135,10 @@ export type QueryResult = FAH.QueryResult
 export type CustomFont = TextPlus.CustomFont
 export type TextOptions = TextPlus.Options
 
-export type Cleanup = AnimistaUtil.Cleanup
-export type PropertyTable = AnimistaUtil.PropertyTable
-export type SpringInfo = AnimistaUtil.SpringInfo
-export type AnimistaTweenInfo = AnimistaUtil.TInfo
-export type TweenInfo = TweenUtil.TInfo
+export type Cleanup = Tween.Cleanup
+export type PropertyTable = Tween.PropertyTable
+export type SpringInfo = SpringInstance.SpringInfo
+export type TweenInfo = Tween.TInfo
 export type Grid = Grids.Grid
 export type FbmArgs = NoiseUtil.FbmArgs
 export type ClockFormat = NumberFormatUtil.ClockFormat
@@ -158,7 +157,6 @@ export type LuckFunction = WeightedTableUtil.LuckFunction
 
 const Devkit = {
     AnimationUtil = require(script.AnimationUtil),
-    AnimistaUtil = AnimistaUtil,
     CameraShakeUtil = require(script.CameraShakeUtil),
     CleanupUtil = CleanupUtil,
     DeltaCompress = require(script.DeltaCompress),
@@ -175,12 +173,12 @@ const Devkit = {
     RichText = RichText,
     SonaSpringUtil = SonaSpringUtil,
     SpatialQueryUtil = SpatialQueryUtil,
-    SpringInstance = require(script.SpringInstance),
+    SpringInstance = SpringInstance,
     StateMachine = StateMachine,
     TableUtil = TableUtil,
     Tagged = require(script.Tagged),
     TextPlus = TextPlus,
-    TweenUtil = TweenUtil,
+    Tween = Tween,
     Typewriter = Typewriter,
     WeightedTableUtil = WeightedTableUtil,
 }
