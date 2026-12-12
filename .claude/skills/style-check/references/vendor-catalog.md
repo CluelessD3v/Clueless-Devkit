@@ -207,7 +207,7 @@ Each play returns a stop function. One-shots clean up when they finish. An asset
 ## PathUtil
 **Path:** `ReplicatedStorage.Devkit.PathUtil`; public access: `Devkit.PathUtil`.
 
-Use `moveTo` for a clear, straight run. A position getter lets the target move. A speed getter can read a stat each frame.
+[PathUtil](../../../../src/Devkit/PathUtil.luau) moves a part or model without a Humanoid. Use `moveTo` for a clear, straight run. A position getter lets the target move. A speed getter can read a stat each frame.
 
 ```lua
 const PathUtil = Devkit.PathUtil

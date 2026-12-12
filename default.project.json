@@ -10,7 +10,18 @@
       }
     },
     "ReplicatedStorage": {
-      "$path": "src/Shared"
+      "Devkit": {
+        "$path": "src/Devkit"
+      },
+      "Vendor": {
+        "$path": "src/Vendor"
+      },
+      "CommonsLib": {
+        "$path": "src/CommonsLib"
+      },
+      "Utils": {
+        "$path": "src/Utils"
+      }
     },
     "ServerStorage": {
       "Game": {
@@ -18,11 +29,15 @@
       }
     },
     "ServerScriptService": {
-      "$path": "src/Server"
+      "Main": {
+        "$path": "src/Bootstrap/Main.server.luau"
+      }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "$path": "src/Client"
+        "Main": {
+          "$path": "src/Bootstrap/Main.client.luau"
+        }
       }
     }
   }

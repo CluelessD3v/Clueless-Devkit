@@ -251,9 +251,12 @@ wally install                      # install packages
 
 | `src/` | Roblox |
 |---|---|
-| `Client/` | `StarterPlayer/StarterPlayerScripts` |
-| `Server/` | `ServerScriptService` |
-| `Shared/` | `ReplicatedStorage` |
+| `Bootstrap/Main.client.luau` | `StarterPlayer/StarterPlayerScripts/Main` |
+| `Bootstrap/Main.server.luau` | `ServerScriptService/Main` |
+| `Devkit/` | `ReplicatedStorage/Devkit` |
+| `Vendor/` | `ReplicatedStorage/Vendor` |
+| `CommonsLib/` | `ReplicatedStorage/CommonsLib` |
+| `Utils/` | `ReplicatedStorage/Utils` |
 | [Game/](src/Game/README.md) | `ServerStorage/Game` at build time, filtered copy in `ReplicatedStorage/Game` at runtime |
 
 ### Module types

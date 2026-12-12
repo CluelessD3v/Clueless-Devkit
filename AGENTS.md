@@ -24,7 +24,7 @@ Guidelines for working in this pure Luau Roblox game project.
 - Group gameplay by feature under [src/Game](src/Game/README.md). Each folder can have a `Service`, a `Controller`, shared modules, and nested features.
 - Rojo maps `src/Game` to `ServerStorage.Game`. The server keeps that tree and publishes a filtered copy to `ReplicatedStorage.Game`. Use relative requires inside features.
 - Only `Service` and its descendants stay private. Put server-only helpers under `Service/init.luau`. A sibling named `InventoryService` is shared.
-- Keep the two startup scripts in `src/Server` and `src/Client`. Devkit and other always-replicated dependencies live in `src/Shared`.
+- Keep the two startup scripts in `src/Bootstrap`. Rojo maps `src/Devkit`, `src/Vendor`, `src/CommonsLib`, and `src/Utils` directly into `ReplicatedStorage`.
 - Use `Devkit.View.new(root, params)` for UI with an open/close lifecycle. Keep lifetime connections in `view.bin`, per-opening resources in the `onOpen` bin, and exit animations in the `onClose` bin. Observe `view.state` instead of maintaining separate visibility flags.
 - Config modules hold tuning data and should return frozen data when practical.
 - Type modules should stay inert: export types, stable state names, and frozen lookup tables, but do not own runtime behavior.
@@ -49,7 +49,7 @@ Guidelines for working in this pure Luau Roblox game project.
 const x: number? = if y then z else nil
 ```
 
-- Check `src/Shared/Devkit`, `src/Shared/Vendor`, and existing features in `src/Game` before writing new utility behavior.
+- Check `src/Devkit`, `src/Vendor`, and existing features in `src/Game` before writing new utility behavior.
 
 ### Table Naming: `info` vs `params`
 

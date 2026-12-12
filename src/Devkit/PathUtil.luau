@@ -5,9 +5,14 @@
     Author: Clueless_Dev (1761758398)
     Updated: 26/12/12
 
-    PathUtil moves a part or model without a Humanoid. Say a shopkeeper
-    walks over to greet you. You might move while they're on the way,
-    so give moveTo a function that reads your current position.
+    PathfindingService gives you a route. Without a Humanoid, you
+    still have to move the NPC along it, turn at corners and stop
+    when its plans change. PathUtil does this for a Model or BasePart
+    so you don't have to write a Heartbeat loop for each NPC.
+
+    Say a shopkeeper leaves the counter to greet a customer. The
+    customer can keep walking, so give moveTo a function that reads
+    their position each frame.
 
         const PathUtil = Devkit.PathUtil
         bin.greeting = PathUtil.moveTo(shopkeeper, function()
@@ -18,10 +23,17 @@
             timeout = 5,
         })
 
-    The shopkeeper stops four studs away. If there's a counter between
-    you, use getWaypoints and followPath to go around it. Both movers
-    use PivotTo. They don't check collisions or recalculate a route
-    when something gets in the way.
+    The shopkeeper stops four studs away. If the counter is in the
+    way, use getWaypoints to plan a route and followPath to walk it.
+    Both movers use PivotTo and don't check for collisions. If the
+    aisle gets blocked, you'll need to plan another route.
+
+    Why only one move per instance?
+    -------------------------------
+    The shopkeeper breaks off the greeting to restock a shelf.
+    Cleaning up the greeting used to erase our record of the trip to
+    the shelf. The next order left two moves fighting over the same
+    model. Now each cleanup function can only cancel its own move.
 ]]
 
 const PathfindingService = game:GetService("PathfindingService")
@@ -67,16 +79,18 @@ const active: { [PVInstance]: () -> () } = {}
     getWaypoints
     ============
 
-    Compute a fresh route, even when you reuse a Path with your own
-    agent settings. The first point is the starting position, so the
-    returned list begins with the first place the mover needs to go.
+    Reuse a Path for its agent settings. Its Success status can refer
+    to the last trip. We used to skip ComputeAsync in that case and
+    send the shopkeeper back to the previous goal. We now compute
+    every trip and skip the first waypoint, which is the start.
 
         const route = PathUtil.getWaypoints(start, goal, { path = shopkeeperPath })
 
-    A jump over a gap can end at the same height where it began. Keep
-    Roblox's jump and custom actions, then check the remaining steps
-    for steep climbs and drops. The default step height is 2 studs.
-    The fall threshold defaults to 1.5 times that height.
+    We used to treat a jump across a level gap as a walk because the
+    height never changed. Roblox's Jump and Custom actions take
+    priority now. For other steps we check the climb or drop. The
+    default step height is 2 studs and the fall threshold is 1.5
+    times that height.
 
     @param params -- You own any Path you pass in. Wait for this call to
         finish before computing another route on the same Path.
@@ -211,9 +225,14 @@ end
     startMove
     =========
 
-    A cleanup bin can outlive the move it owns. Only the current move
-    may clear its entry. A callback can also start another move while
-    we're still stepping through the old one.
+    At 10 studs per second, a two-stud trip takes 0.2 seconds. That's
+    enough to beat a timeout of 0.25 seconds. We used to check for
+    arrival on the next frame, so a frame at 0.3 seconds could report
+    a timeout after the mover had already arrived. Limit the step to
+    the time left and check for arrival in the same frame.
+
+    A waypoint callback can start another move. Check which move is
+    still active before advancing or firing onFinished.
 ]=]
 const function startMove(
     instance: PVInstance,
