@@ -9,10 +9,20 @@ Which of these islands has a little shack on it?
 Now try answering that question with ten models named `Island01` through
 `Island10` sitting in `ServerStorage`.
 
-This is why I keep my assets in `Workspace`. I can fly over, pick an
-island, move a palm tree six inches to the left and get on with my day.
-It's also quite handy to be able to see what we already have before
-asking someone to model it again.
+This is why I'm a huge fan of **asset dioramas**.
+
+Some people keep a separate place for their assets. Others put the
+whole lot in `ReplicatedStorage` or scatter them across half a dozen
+services. Personally, I like having them laid out in `Workspace`, in
+the same place I'm building the game.
+
+I keep the islands together, group the props on labelled boards and
+tuck the whole thing under `Workspace.Assets`. It keeps things tidy
+and I can fly over, move a palm tree six inches to the left and get
+on with my day.
+
+It also means that “the stack of crates in front of the orange market
+stall” is a perfectly good way of telling you which asset I mean.
 
 | A few of the props | The one we're after |
 | --- | --- |
