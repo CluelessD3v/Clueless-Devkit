@@ -18,6 +18,7 @@
 
 const RunService = game:GetService("RunService")
 const TweenService = game:GetService("TweenService")
+const LineUtil = require(script.Parent.LineUtil)
 
 export type Cleanup = () -> ()
 export type PropertyTable = { [string]: any }
@@ -32,6 +33,7 @@ type TweenParams = {
 export type TInfo = TweenInfo | TweenParams
 
 const Tween = {}
+const activeMoves: { [BasePart | Model]: Cleanup } = {}
 
 --[=[
 	create
@@ -138,6 +140,99 @@ function Tween.easeValue(
 		step(0)
 	end
 	return connection
+end
+
+--[=[
+	@tag Cleanup
+
+	movePVInstanceAlongBezier
+	=========================
+
+	Move a part or a whole model along a cubic curve. We measure the curve
+	once so the object travels at roughly the same speed through each bend.
+	The object's pivot faces along the path. A model doesn't need a PrimaryPart.
+
+	    const c1, c2 = Devkit.LineUtil.controlsFromStartEnd(a, b, Vector3.yAxis * 20, 0.25)
+	    bin.move = Devkit.Tween.movePVInstanceAlongBezier(model, a, c1, c2, b, 2)
+
+	Starting another move on the same object or destroying it stops the first
+	move. Stopping leaves the object in place and releases the parts we anchored.
+
+	@param duration -- Seconds. Zero or less places the object at the end immediately.
+	@param onCompleted -- Runs after the parts are released, unless you stopped the move.
+	@return Cleanup -- Stops this move. Safe to keep in a bin after it finishes.
+]=]
+function Tween.movePVInstanceAlongBezier(
+	instance: BasePart | Model,
+	p0: Vector3,
+	p1: Vector3,
+	p2: Vector3,
+	p3: Vector3,
+	duration: number,
+	onCompleted: (() -> ())?
+): Cleanup
+	assert(math.abs(duration) < math.huge, "[Tween.movePVInstanceAlongBezier] duration must be finite")
+	const previous = activeMoves[instance]
+	if previous then previous() end
+
+	const length, path = LineUtil.bezierLength(p0, p1, p2, p3)
+	const anchored: { BasePart } = {}
+	if instance:IsA("Model") then
+		for _, part in instance:GetDescendants() do
+			if part:IsA("BasePart") and not part.Anchored then
+				table.insert(anchored, part)
+			end
+		end
+	elseif not instance.Anchored then
+		table.insert(anchored, instance)
+	end
+
+	local connection: RBXScriptConnection?
+	local destroying: RBXScriptConnection
+	const function stop()
+		if activeMoves[instance] ~= stop then return end
+		activeMoves[instance] = nil
+		destroying:Disconnect()
+		if connection then connection:Disconnect() end
+		for _, part in anchored do
+			part.Anchored = false
+		end
+		table.clear(anchored)
+	end
+
+	local rotation = instance:GetPivot().Rotation
+	const function move(distance: number)
+		const position, t = LineUtil.pointAtDistance(path, distance)
+		local tangent = LineUtil.bezierTangentAt(p0, p1, p2, p3, t)
+		if tangent.Magnitude <= 1e-6 and (t == 0 or t == 1) then
+			-- A handle can coincide with its endpoint. Try the next handle inward.
+			tangent = if t == 0 then p2 - p0 else p3 - p1
+			if tangent.Magnitude <= 1e-6 then tangent = p3 - p0 end
+		end
+
+		if tangent.Magnitude > 1e-6 then
+			const forward = tangent.Unit
+			const up = if math.abs(forward:Dot(rotation.UpVector)) > 0.999
+				then rotation.RightVector:Cross(forward)
+				else rotation.UpVector
+			rotation = CFrame.lookAlong(Vector3.zero, forward, up)
+		end
+		instance:PivotTo(rotation + position)
+	end
+
+	activeMoves[instance] = stop
+	destroying = instance.Destroying:Once(stop)
+	for _, part in anchored do
+		part.Anchored = true
+	end
+
+	connection = Tween.easeValue(0, length, duration, nil, nil, move, function()
+		if activeMoves[instance] ~= stop then return end
+		stop()
+		if onCompleted then onCompleted() end
+	end)
+	if duration > 0 then move(0) end
+	return stop
 end
 
 return Tween

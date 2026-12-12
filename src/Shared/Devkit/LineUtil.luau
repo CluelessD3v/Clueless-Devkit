@@ -1,245 +1,195 @@
-local RunService = game:GetService("RunService")
-
+--!strict
 --[[
-	LineUtil
-	=======
-	
-	A catch all module to hold line and bezier related functions
+    LineUtil (Shared)
+    =================
+    Author: Clueless_Dev (1761758398)
+    Updated: 26/12/12
+
+    Find points along a line, draw an arc, or plot a path between two positions.
+    If you're moving a model, Tween.movePVInstanceAlongBezier handles playback.
+
+    Halfway through a curve doesn't always mean halfway along it. To put a
+    marker every 5 studs, measure the curve once, then reuse the path:
+
+        const length, path = LineUtil.bezierLength(startPos, c1, c2, endPos)
+        for distance = 0, length, 5 do
+            const position = LineUtil.pointAtDistance(path, distance)
+            placeMarker(position)
+        end
 ]]
 
+export type RBezierPath = {
+	p0: Vector3,
+	p1: Vector3,
+	p2: Vector3,
+	p3: Vector3,
+	distances: { number },
+}
 
-local LineUtil = {}
+const LineUtil = {}
 
---[[
-	cubic
-	=====
-	**Description**
-	Evaluates a cubic Bezier curve at parameter `t`, returning a world-space point.
+--[=[
+	closestPointOnSegment
+	=====================
 
-	**Params**
-	- [p0] [Vector3] -- start point
-	- [p1] [Vector3] -- first control point
-	- [p2] [Vector3] -- second control point
-	- [p3] [Vector3] -- end point
-	- [t] [number] -- curve parameter in range [0, 1]
+	Find the spot on the segment nearest to point. If you'd have to extend
+	the line to reach it, you get the nearer endpoint instead.
+]=]
+function LineUtil.closestPointOnSegment(point: Vector3, startPos: Vector3, endPos: Vector3): Vector3
+	const delta = endPos - startPos
+	const lengthSquared = delta:Dot(delta)
+	if lengthSquared == 0 then return startPos end
 
-	**Returns**
-	- [position] [Vector3] -- evaluated position on the curve at `t`
-]]
-function LineUtil.cubicBezier(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: number): Vector3
-	local u = 1 - t
-	local tt = t * t
-	local uu = u * u
-	local uuu = uu * u
-	local ttt = tt * t
-
-	return (p0 * uuu)
-		+ (p1 * (3 * uu * t))
-		+ (p2 * (3 * u * tt))
-		+ (p3 * ttt)
+	const t = (point - startPos):Dot(delta) / lengthSquared
+	return startPos:Lerp(endPos, math.clamp(t, 0, 1))
 end
 
---[[
-	lookAhead
-	=========
-	**Description**
-	Returns the tangent (first derivative) of a cubic Bezier curve at parameter `t`.
+--[=[
+	distanceToSegment
+	=================
 
-	This is typically used to orient an object to face along the curve by using
-	the returned vector as a forward direction.
+	How far is a player from a stretch of road? Pass their position and
+	the two ends of the road to get the shortest distance in studs.
+]=]
+function LineUtil.distanceToSegment(point: Vector3, startPos: Vector3, endPos: Vector3): number
+	return (point - LineUtil.closestPointOnSegment(point, startPos, endPos)).Magnitude
+end
 
-	**Params**
-	- [p0] [Vector3] -- start point
-	- [p1] [Vector3] -- first control point
-	- [p2] [Vector3] -- second control point
-	- [p3] [Vector3] -- end point
-	- [t] [number] -- curve parameter in range [0, 1]
+--[=[
+	quadraticBezier
+	===============
 
-	**Returns**
-	- [tangent] [Vector3] -- tangent direction at `t` (not normalized)
-]]
-function LineUtil.BezierTangentAt(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: number): Vector3
-	local u = 1 - t
+	Bend the path from p0 to p2 toward a single control point, p1.
+	At t = 0.5 you're halfway between p1 and the midpoint of the segment.
+
+	@param t -- Use 0 for the start and 1 for the end.
+]=]
+function LineUtil.quadraticBezier(p0: Vector3, p1: Vector3, p2: Vector3, t: number): Vector3
+	return p0:Lerp(p1, t):Lerp(p1:Lerp(p2, t), t)
+end
+
+--[=[
+	cubicBezier
+	===========
+
+	Use two handles when you want to choose how the curve leaves p0 and
+	approaches p3. The first handle is p1, the second is p2.
+
+	@param t -- Goes from 0 to 1. Equal steps in t can cover different distances.
+]=]
+function LineUtil.cubicBezier(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: number): Vector3
+	const u = 1 - t
+	return p0 * (u * u * u)
+		+ p1 * (3 * u * u * t)
+		+ p2 * (3 * u * t * t)
+		+ p3 * (t * t * t)
+end
+
+--[=[
+	bezierTangentAt
+	===============
+
+	Which way is the curve heading at t? The derivative points that way.
+	Check its magnitude before taking .Unit. A handle sitting on its
+	endpoint, for example, gives you a zero tangent there.
+]=]
+function LineUtil.bezierTangentAt(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: number): Vector3
+	const u = 1 - t
 	return (p1 - p0) * (3 * u * u)
 		+ (p2 - p1) * (6 * u * t)
 		+ (p3 - p2) * (3 * t * t)
 end
 
---[[
-	movePVInstanceAlongBezier
-	=========================
-	**Description**
-	Moves a PVInstance (Part or Model) along a cubic Bezier curve over `duration` seconds.
-
-	This implementation is non-physics based: it anchors the moved part for the duration
-	of the motion and updates its transform every Heartbeat.
-
-	**Behavior**
-	- If `pvInstance` is a Model, it requires a PrimaryPart
-	- Anchors the moved part while animating to avoid fighting physics
-	- Orients to face along the curve using the Bezier tangent
-	- Restores the original Anchored state when complete
-	- Returns a cleanup function that can be used to stop early and restore state
-
-	**Params**
-	- [pvInstance] [Part | Model] -- instance to move (Models must have PrimaryPart)
-	- [p0] [Vector3] -- start point
-	- [p1] [Vector3] -- first control point
-	- [p2] [Vector3] -- second control point
-	- [p3] [Vector3] -- end point
-	- [duration] [number] -- travel time in seconds
-
-	**Returns**
-	- [cleanup] [() -> ()] -- stops movement early and restores original Anchored state
-	
-	**Example**
-	```lua
-		local model = workspace.YourModel
-		local startPos = model:GetPivot().Position
-		local endPos = startPos + Vector3.new(0, 0, 80)
-		local bow = Vector3.new(0, 20, 0) -- curves upward
-		local c1, c2 = controlsFromStartEnd(startPos, endPos, bow, 0.25)
-		moveModelAlongBezier(model, startPos, c1, c2, endPos, 2.0)
-	```
-]]
-function LineUtil.movePVInstanceAlongBezier(
-	pvInstance: Part | Model,
-	p0: Vector3,
-	p1: Vector3,
-	p2: Vector3,
-	p3: Vector3,
-	duration: number,
-	onCompleted:(() -> ())?
-): () -> ()
-	if pvInstance:IsA("Model") then
-		assert(pvInstance.PrimaryPart, "Model needs a PrimaryPart")
-	end
-	local onCompleted = onCompleted or function() end
-	
-	local thread: thread? = nil
-	local pvInstanceToMove = (if pvInstance:IsA("Model") then pvInstance.PrimaryPart else pvInstance) :: Part
-
-	-- If the model is unanchored, CFraming it every frame will fight physics.
-	-- For pure “move it along a path” visuals, anchoring during the move is the least cursed option.
-	local wasAnchored = pvInstanceToMove.Anchored
-	pvInstanceToMove.Anchored = true
-
-	local elapsed = 0
-	local conn: RBXScriptConnection? = nil
-
-	conn = RunService.Heartbeat:Connect(function(dt)
-		elapsed += dt
-		local t = math.clamp(elapsed / math.max(duration, 1e-6), 0, 1)
-
-		local pos = LineUtil.cubicBezier(p0, p1, p2, p3, t)
-		local tan = LineUtil.BezierTangentAt(p0, p1, p2, p3, t)
-
-		local forward = if tan.Magnitude > 1e-6 then tan.Unit else (p3 - p0).Unit
-		local cf = CFrame.lookAt(pos, pos + forward)
-
-		pvInstanceToMove:PivotTo(cf)
-
-		if t >= 1 then
-			if conn then
-				conn:Disconnect()
-			end
-			thread = task.defer(function()
-				onCompleted()
-			end)
-			pvInstanceToMove.Anchored = wasAnchored
-		end
-	end)
-
-	return function()
-		pvInstanceToMove.Anchored = wasAnchored
-		if thread then
-			task.cancel(thread)
-		end
-		if conn then
-			conn:Disconnect()
-		end
-	end
-end
-
-
---[[
+--[=[
 	controlsFromStartEnd
 	====================
-	**Description**
-	Generates cubic Bezier control points (`p1`, `p2`) when you only know the start
-	(`p0`) and end (`p3`) positions.
 
-	The control points are placed along the straight line from start to end using
-	`handleFrac` as a distance scale, then both are shifted by `bowOffset` to
-	introduce curvature.
+	Place a handle at each end, slide both inward, then add bowOffset to
+	both. If the handles go up 20 studs, the middle of the curve goes up 15.
 
-	**Behavior**
-	- If `p0` and `p3` are effectively the same point, returns `(p0, p3)`
-	- `handleFrac` is multiplied by the start-to-end distance to determine handle length
-	- `bowOffset` is applied equally to both control points, in whatever direction you provide
-
-	**Params**
-	- [p0] [Vector3] -- start point
-	- [p3] [Vector3] -- end point
-	- [bowOffset] [Vector3] -- world-space offset applied to both control points
-	- [handleFrac] [number] -- fraction of the start-to-end distance used for handle length
-
-	**Returns**
-	- [p1] [Vector3] -- first control point
-	- [p2] [Vector3] -- second control point
-	
-	**Example**
-	```lua
-		local model = workspace.YourModel
-		local startPos = model:GetPivot().Position
-		local endPos = startPos + Vector3.new(0, 0, 80)
-		local bow = Vector3.new(0, 20, 0) -- curves upward
-		local c1, c2 = controlsFromStartEnd(startPos, endPos, bow, 0.25)
-		moveModelAlongBezier(model, startPos, c1, c2, endPos, 2.0)
-	```
-]]
+	@param handleFrac -- At 0.25, each handle starts a quarter of the way in.
+]=]
 function LineUtil.controlsFromStartEnd(p0: Vector3, p3: Vector3, bowOffset: Vector3, handleFrac: number): (Vector3, Vector3)
-	local dir = (p3 - p0)
-	local dist = dir.Magnitude
-	if dist <= 1e-6 then
-		return p0, p3
-	end
+	const delta = p3 - p0
+	if delta.Magnitude <= 1e-6 then return p0, p3 end
 
-	local unit = dir / dist
-	local handle = dist * handleFrac -- e.g. 0.25
-
-	local p1 = p0 + unit * handle + bowOffset
-	local p2 = p3 - unit * handle + bowOffset
-	return p1, p2
+	const handle = delta * handleFrac
+	return p0 + handle + bowOffset, p3 - handle + bowOffset
 end
 
---[[
+--[=[
+	bezierLength
+	============
+
+	Split a cubic curve into short straight segments and add up their
+	lengths. More segments give you a closer estimate on tight bends.
+
+	@param segments -- Defaults to 64. Use a positive whole number.
+	@return number -- Approximate length in studs.
+	@return RBezierPath -- Keep this for pointAtDistance. Measure again if you move a handle.
+]=]
+function LineUtil.bezierLength(
+	p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, segments: number?
+): (number, RBezierPath)
+	const count = segments or 64
+	assert(count >= 1 and count % 1 == 0, "[LineUtil.bezierLength] segments must be a positive integer")
+
+	const distances: { number } = table.create(count + 1, 0)
+	local previous = p0
+	local length = 0
+	for i = 1, count do
+		const position = LineUtil.cubicBezier(p0, p1, p2, p3, i / count)
+		length += (position - previous).Magnitude
+		distances[i + 1] = length
+		previous = position
+	end
+
+	return length, { p0 = p0, p1 = p1, p2 = p2, p3 = p3, distances = distances }
+end
+
+--[=[
+	pointAtDistance
+	===============
+
+	Find the two samples on either side of the requested distance, then
+	use them to estimate t. The point itself lies on the cubic curve.
+
+	@param distance -- Studs from the start. Stops at either endpoint.
+	@return Vector3 -- Position on the path returned by bezierLength.
+	@return number -- Pass this t to bezierTangentAt to get the direction there.
+]=]
+function LineUtil.pointAtDistance(path: RBezierPath, distance: number): (Vector3, number)
+	const distances = path.distances
+	if distance <= 0 then return path.p0, 0 end
+	if distance >= distances[#distances] then return path.p3, 1 end
+
+	local low = 1
+	local high = #distances
+	while high - low > 1 do
+		const middle = (low + high) // 2
+		if distances[middle] < distance then
+			low = middle
+		else
+			high = middle
+		end
+	end
+
+	const fraction = (distance - distances[low]) / (distances[high] - distances[low])
+	const t = (low - 1 + fraction) / (#distances - 1)
+	return LineUtil.cubicBezier(path.p0, path.p1, path.p2, path.p3, t), t
+end
+
+--[=[
 	makeZigZagPolyline
-	================
-	**Description**
-	Builds a zig zag polyline from `startPos` to `endPos` by generating a list of
-	points that alternate left and right in a chosen plane.
+	==================
 
-	This returns points you can follow as straight segments, or you can smooth
-	each segment with Beziers if you want it less sharp.
+	Walk from startPos to endPos, alternating sides at each interior point.
+	The plane only affects the sideways offset, so an uphill path still
+	climbs evenly. If the line is perpendicular to the plane, we use X.
 
-	**Behavior**
-	- Always includes `startPos` as the first point and `endPos` as the last point
-	- Generates `segments - 1` interior points that alternate offset direction
-	- Zig zag offsets are applied in the requested plane:
-	  - "xz": sideways on the ground (ignores Y)
-	  - "xy": up and down on a vertical plane (ignores Z)
-
-	**Params**
-	- [startPos] [Vector3] -- starting position
-	- [endPos] [Vector3] -- ending position
-	- [segments] [number] -- number of segments (must be >= 1)
-	- [amplitude] [number] -- zig zag width in studs (>= 0 recommended)
-	- [plane] ["xy" | "xz"] -- plane the zig zag lives in
-
-	**Returns**
-	- [points] [{Vector3}] -- ordered points forming the zig zag path
-]]
+	@param segments -- A positive whole number. Four segments give you five points.
+	@param amplitude -- Distance from the center line in studs.
+]=]
 function LineUtil.makeZigZagPolyline(
 	startPos: Vector3,
 	endPos: Vector3,
@@ -247,102 +197,41 @@ function LineUtil.makeZigZagPolyline(
 	amplitude: number,
 	plane: "xy" | "xz"
 ): { Vector3 }
-	assert(segments >= 1, "segments must be >= 1")
-	assert(plane == "xy" or plane == "xz", `plane must be "xy" or "xz", got {plane}`)
+	assert(segments >= 1 and segments % 1 == 0, "[LineUtil.makeZigZagPolyline] segments must be a positive integer")
+	assert(plane == "xy" or plane == "xz", "[LineUtil.makeZigZagPolyline] plane must be xy or xz")
 
-	local delta = endPos - startPos
+	const delta = endPos - startPos
+	if delta.Magnitude == 0 then return table.create(segments + 1, startPos) end
 
-	local flatDelta = if plane == "xz"
-		then Vector3.new(delta.X, 0, delta.Z)
-		else Vector3.new(delta.X, delta.Y, 0)
-
-	local flatDist = flatDelta.Magnitude
-	if flatDist <= 1e-6 then
-		return { startPos, endPos }
+	const perpendicular = if plane == "xz"
+		then Vector3.new(-delta.Z, 0, delta.X)
+		else Vector3.new(-delta.Y, delta.X, 0)
+	const side = if perpendicular.Magnitude > 0 then perpendicular.Unit else Vector3.xAxis
+	const points = table.create(segments + 1, startPos)
+	for i = 1, segments - 1 do
+		const offset = if i % 2 == 1 then amplitude else -amplitude
+		points[i + 1] = startPos:Lerp(endPos, i / segments) + side * offset
 	end
-
-	local dir = flatDelta / flatDist
-	local side = if plane == "xz"
-		then Vector3.new(-dir.Z, 0, dir.X)
-		else Vector3.new(-dir.Y, dir.X, 0)
-
-	local step = flatDist / segments
-	local points: { Vector3 } = table.create(segments + 1)
-	points[1] = startPos
-
-	for i = 2, segments - 1 do
-		local along = startPos + dir * (step * i)
-		local sign = if (i % 2) == 1 then 1 else -1
-		points[i] = along + side * (amplitude * sign)
-	end
-
-	points[#points + 1] = endPos
+	points[segments + 1] = endPos
 	return points
 end
 
-
-
---[[
+--[=[
 	plotSineBetweenPoints
-	======================
-	**Description**
-	Builds a set of sampled points for a sine wave path between `va` and `vb`.
+	=====================
 
-	The sine oscillation is applied perpendicular to the travel direction, within
-	the plane defined by `normalVector`. Points are sampled uniformly along the
-	straight segment from `va` to `vb` (the wave is continuous, sampling only
-	controls how many points you get back).
+	Plot a wave between two fixed points. Pass Vector3.yAxis as the normal
+	to make it sway sideways. If the normal runs along the line, we pick
+	a perpendicular direction for you.
 
-	**Behavior**
-	- Returns `sampleCount + 2` points (endpoints always included)
-	- If `sampleCount` is 0, returns `{ va, vb }`
-	- Uses `normalVector` to define the wave plane
-	- If `useEnvelope` is true:
-	  - Applies a Hann-ish envelope so amplitude fades to 0 at both ends
-	- If `useEnvelope` is false/nil:
-	  - Uses a pinned-end correction so the wave is 0 at both ends without fading
+	A wave can end mid-swing. By default we subtract the drift along the
+	line, then scale the offsets together if any exceed the amplitude.
+	Use the envelope to ease the wave in and out instead.
 
-	**Params**
-	- [va] [Vector3] -- start position
-	- [vb] [Vector3] -- end position
-	- [amplitude] [number] -- wave amplitude in studs
-	- [wavelength] [number] -- wavelength in studs (smaller = higher frequency)
-	- [normalVector] [Vector3] -- plane normal used to derive the wave axis
-	- [sampleCount] [number] -- number of interior samples (total points = sampleCount + 2)
-	- [useEnvelope] [boolean?] -- if true uses envelope, else uses pinned-end correction
-
-	**Returns**
-	- [points] [{Vector3}] -- sampled points along the sine path
-
-	**Example**
-	```luau
-	-- Sideways wave on ground (XZ plane)
-	local pointsSideways = plotSineBetweenPoints(
-		A,
-		B,
-		6,
-		12,
-		Vector3.yAxis,
-		30,
-		true
-	)
-
-	-- Vertical wave (up/down relative to travel direction)
-	local dir = (B - A).Unit
-	local normalVertical = dir:Cross(Vector3.yAxis)
-
-	local pointsVertical = plotSineBetweenPoints(
-		A,
-		B,
-		6,
-		12,
-		normalVertical,
-		30,
-		false
-	)
-	```
-]]
-local TAU = math.pi * 2
+	@param amplitude -- Maximum offset from the line in studs.
+	@param wavelength -- Studs along the line per cycle. Must be positive.
+	@param sampleCount -- Number of interior points. Both endpoints are included separately.
+]=]
 function LineUtil.plotSineBetweenPoints(
 	va: Vector3,
 	vb: Vector3,
@@ -352,59 +241,41 @@ function LineUtil.plotSineBetweenPoints(
 	sampleCount: number,
 	useEnvelope: boolean?
 ): { Vector3 }
-	local d = vb - va
-	local dist = d.Magnitude
-	if dist <= 1e-6 then
-		return { va }
+	assert(wavelength > 0, "[LineUtil.plotSineBetweenPoints] wavelength must be positive")
+	assert(sampleCount >= 0 and sampleCount % 1 == 0, "[LineUtil.plotSineBetweenPoints] sampleCount must be a nonnegative integer")
+	if sampleCount == 0 then return { va, vb } end
+
+	const delta = vb - va
+	const length = delta.Magnitude
+	if length == 0 then return table.create(sampleCount + 2, va) end
+
+	const direction = delta / length
+	local axis = normalVector:Cross(direction)
+	if axis.Magnitude <= 1e-6 then
+		const normal = if math.abs(direction.Y) < 0.99 then Vector3.yAxis else Vector3.xAxis
+		axis = normal:Cross(direction)
+	end
+	axis = axis.Unit
+
+	const phase = 2 * math.pi * length / wavelength
+	const drift = math.sin(phase)
+	const offsets = table.create(sampleCount, 0)
+	local peak = 1
+	for i = 1, sampleCount do
+		const t = i / (sampleCount + 1)
+		const wave = math.sin(phase * t)
+		const offset = if useEnvelope then wave * math.sin(math.pi * t) else wave - t * drift
+		offsets[i] = offset
+		peak = math.max(peak, math.abs(offset))
 	end
 
-	local dir = d / dist
-	local n = if normalVector.Magnitude > 1e-6 then normalVector.Unit else Vector3.yAxis
-
-	-- Wave axis inside the plane, perpendicular to travel direction
-	local axis = n:Cross(dir)
-	local axisMag = axis.Magnitude
-	if axisMag <= 1e-6 then
-		local fallbackNormal = if math.abs(dir.Y) < 0.99 then Vector3.yAxis else Vector3.xAxis
-		axis = fallbackNormal:Cross(dir)
-		axisMag = axis.Magnitude
-		if axisMag <= 1e-6 then
-			return { va, vb }
-		end
+	const points = table.create(sampleCount + 2, va)
+	const scale = axis * (amplitude / peak)
+	for i, offset in offsets do
+		points[i + 1] = va:Lerp(vb, i / (sampleCount + 1)) + scale * offset
 	end
-	axis = axis / axisMag
-
-	local w = math.max(1e-6, wavelength)
-	local omega = TAU / w
-
-	local interior = math.max(0, math.floor(sampleCount))
-	local total = interior + 2
-	local points: { Vector3 } = table.create(total)
-
-	local doEnvelope = useEnvelope == true
-	local endSin = if doEnvelope then 0 else math.sin(omega * dist)
-
-	for i = 0, total - 1 do
-		local t = i / (total - 1)
-		local s = dist * t
-
-		local base = va + dir * s
-
-		local wave: number
-		if doEnvelope then
-			-- Hann-ish envelope: 0 at ends, 1 at middle
-			local envelope = math.sin(math.pi * t)
-			wave = math.sin(omega * s) * envelope
-		else
-			-- Pinned endpoints: forces wave(0)=wave(dist)=0 while keeping wavelength
-			wave = math.sin(omega * s) - (t * endSin)
-		end
-
-		points[i + 1] = base + axis * (amplitude * wave)
-	end
-
+	points[sampleCount + 2] = vb
 	return points
 end
-
 
 return LineUtil
