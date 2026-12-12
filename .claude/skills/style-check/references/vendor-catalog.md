@@ -184,6 +184,15 @@ Animates text appearing character by character. Use for dialogue, announcements,
 
 ---
 
+## UICutout (Client)
+**Path:** `ReplicatedStorage.Devkit.UICutout`
+
+Use `bin.shop = Devkit.UICutout.highlight(shopButton, { padding = 8 })` to dim the screen around a moving button. For an area without a button, pass a position and size to `highlightRect`. Use two Vector2s for absolute pixels or two UDim2s for the full screen.
+
+Only one highlight is open at a time. Empty the bin to close its highlight immediately, or call `Devkit.UICutout.clear()` to fade out the current one. Tutorial progression and input belong to the calling controller.
+
+---
+
 ## RichText
 **Path:** `ReplicatedStorage.Devkit.RichText`; public access: `Devkit.RichText`.
 
