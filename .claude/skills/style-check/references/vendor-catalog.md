@@ -123,7 +123,9 @@ Unified networking wrapper that combines `RemoteEvent`, `RemoteFunction`, and a 
 ## ObservableValue
 **Path:** `ReplicatedStorage.Devkit.ObservableValue`
 
-Create a value with `Devkit.ObservableValue.new(100)`. Assigning `health.Value = 80` fires `Changed(80, 100)`; calling `health(50)` updates it silently. Equal values only fire when `FireIfSameValue` is true. Use `ObservableUtil.observableChanged` or `ObservableUtil.observeObservable` if you also need the current value when you subscribe. Put `health.Destroy` in the owner's cleanup bin.
+Create a value with `const health = Devkit.ObservableValue.new(100)`. Assigning `health.Value = 80` fires `Changed(80, 100)`; calling `health(50)` updates it silently. Equal values only fire when `FireIfSameValue` is true.
+
+`health.Observe(callback)` immediately calls `callback(health.Value, nil)` and returns a connection. Use `health.Observe(callback, true)` to skip that first call for this listener only. Put the connection in the listener's cleanup bin and `health.Destroy` in the owner's bin. Use `ObservableUtil.observeObservable` when each value needs its own cleanup.
 
 ---
 

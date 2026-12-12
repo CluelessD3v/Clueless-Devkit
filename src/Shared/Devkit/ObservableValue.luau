@@ -6,30 +6,36 @@
     Updated: 26/12/12
 
     An ObservableValue holds a single value and tells you when it changes.
-    Say you want to flash a health bar whenever the player takes damage:
+    When a health bar opens, you want it to show the player's health
+    right away. You only want it to flash when the player takes damage.
 
         const health = Devkit.ObservableValue.new(100)
 
-        health.Changed:Connect(function(current, previous)
+        bin.display = health.Observe(function(current)
+            healthLabel.Text = tostring(current)
+        end)
+
+        bin.damage = health.Observe(function(current, previous)
             if previous and current < previous then
                 flashHealthBar()
             end
-        end)
+        end, true)
 
-        health.Value = 80  -- The player took 20 damage.
-        health(50)         -- Load a saved value without flashing the bar.
-        health.Value = 40  -- Changed receives 40 and 50.
+        health.Value = 80
 
-    Changed only tells you about future writes. If you also want the
-    current value when you connect, use ObservableUtil.observableChanged.
+    The label starts at 100. Passing true skips the first call for the
+    damage listener alone. When health drops to 80, both listeners run.
 ]]
 
 const NamedSignal = require(script.Parent.NamedSignal)
+const ObservableUtil = require(script.Parent.ObservableUtil)
 
+type Listener<T> = (current: T, previous: T?) -> ()
 type Fields<T> = {
     Value: T,
     FireIfSameValue: boolean,
-    read Changed: NamedSignal.Signal<(current: T, previous: T?) -> ()>,
+    read Changed: NamedSignal.Signal<Listener<T>>,
+    read Observe: (callback: Listener<T>, skip: boolean?) -> NamedSignal.Connection<Listener<T>>,
     read Destroy: () -> (),
 }
 
@@ -52,11 +58,8 @@ const ObservableValue = {}
 
     Put `health.Destroy` in the owner's cleanup bin. It disconnects listeners
     and leaves the last value readable. Further writes raise an error.
-
-    The old `skip` argument is still accepted. The initial fire happened
-    before you could connect a listener, so there was nothing to skip.
 ]=]
-function ObservableValue.new<T>(value: T, _skip: boolean?): ObservableValue<T>
+function ObservableValue.new<T>(value: T): ObservableValue<T>
     -- NamedSignal's type functions can't resolve Fire until T is concrete.
     const changed = NamedSignal.new() :: NamedSignal.GenericSignal<(T, T?)>
     local destroyed = false
@@ -75,6 +78,26 @@ function ObservableValue.new<T>(value: T, _skip: boolean?): ObservableValue<T>
         FireIfSameValue = false,
         Destroy = destroy,
     }
+
+    --[=[
+        @yields
+
+        Observe
+        =======
+
+        Connect to `Changed` and call your listener with the current value
+        and nil as the previous value. This first call runs before Observe
+        returns. If it raises an error, the listener is disconnected.
+
+        @param skip -- Pass true to listen only for future changes, like `Changed:Connect`.
+        @return Connection -- Disconnect it when you're done listening.
+    ]=]
+    function fields.Observe(callback: Listener<T>, skip: boolean?)
+        assert(not destroyed, "[ObservableValue] Cannot observe after Destroy()")
+        assert(type(callback) == "function", "[ObservableValue] Observe expects a callback")
+        assert(skip == nil or type(skip) == "boolean", "[ObservableValue] skip must be a boolean")
+        return ObservableUtil.observableChanged(fields, callback, skip)
+    end
 
     -- Keep the proxy empty. Luau skips __newindex for keys already on the table.
     return setmetatable({}, {
