@@ -172,9 +172,27 @@ Animates text appearing character by character. Use for dialogue, announcements,
 ---
 
 ## RichText
-**Path:** `ReplicatedStorage.Vendor.RichText`
+**Path:** `ReplicatedStorage.Devkit.RichText`; public access: `Devkit.RichText`.
 
-Builds Roblox rich text markup strings (`<b>`, `<font>`, `<stroke>`, etc.) programmatically. Use instead of concatenating raw markup tags.
+Use `RichText` to style part of a string in a Roblox label, button, or text box.
+Set the object's `RichText` property to true. Use `TextPlus` when you need
+individual character instances or a custom font renderer.
+
+```lua
+const RichText = Devkit.RichText
+const price = RichText.format("500", { color = "#FFBC40", bold = true })
+label.RichText = true
+label.Text = `You need {price} coins.`
+```
+
+Use `color`, `bold`, `italic`, `underline`, `strike`, `uppercase`, `smallCaps`,
+`mark`, or `stroke` for a single style. Text, strokes, and highlights accept
+Color3, six-digit hex, or `rgb(r,g,b)` colors. Keep game-specific styles in
+the project as `Devkit.RichTextParams`.
+
+Insert `RichText.lineBreak` between lines or `RichText.comment("pause")` for
+a hidden cue. Use `escape` on literal text before formatting and `strip` to
+get the plain text back.
 
 ---
 

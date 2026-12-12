@@ -19,6 +19,7 @@ const NoiseUtil = require(script.NoiseUtil)
 const NumberFormatUtil = require(script.NumberFormatUtil)
 const Observable = require(script.Observable)
 const ObservableUtil = require(script.ObservableUtil)
+const RichText = require(script.RichText)
 const SonaSpringUtil = require(script.SonaSpringUtil)
 const SpatialQueryUtil = require(script.SpatialQueryUtil)
 const StateMachine = require(script.StateMachine)
@@ -143,6 +144,9 @@ export type Grid = Grids.Grid
 export type FbmArgs = NoiseUtil.FbmArgs
 export type ClockFormat = NumberFormatUtil.ClockFormat
 export type Observable<T> = Observable.Observable<T>
+export type RichTextParams = RichText.RichTextParams
+export type RichTextStrokeParams = RichText.StrokeParams
+export type RichTextMarkParams = RichText.MarkParams
 export type FollowerFsm<C, V, A... = ()> = StateMachine.FollowerFsm<C, V, A...>
 export type DriverFsm<C, V, A... = ()> = StateMachine.DriverFsm<C, V, A...>
 export type State<S> = StateMachine.State<S>
@@ -168,6 +172,7 @@ const Devkit = {
     Observable = Observable,
     ObservableUtil = ObservableUtil,
     ResumeAfter = require(script.ResumeAfter),
+    RichText = RichText,
     SonaSpringUtil = SonaSpringUtil,
     SpatialQueryUtil = SpatialQueryUtil,
     SpringInstance = require(script.SpringInstance),
