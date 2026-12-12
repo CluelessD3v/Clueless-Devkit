@@ -437,9 +437,9 @@ Use `Registry.attributes.round.state` when reading or writing the round state on
 
 ---
 
-## Vendor
+## Devkit
 
-Key utilities in `src/Devkit/` and `src/Vendor/`:
+The following utilities live in `src/Devkit/`.
 
 | Module | Purpose |
 |--------|---------|
@@ -447,7 +447,7 @@ Key utilities in `src/Devkit/` and `src/Vendor/`:
 | **Tween** | Use `target` for immediate playback, `create` for manual playback, and `easeValue` for numbers. |
 | **AnimationUtil** | Animation track cache. Treats `Animation` instances as typed track keys. |
 | **Tagged** | CollectionService helpers. Default for querying tagged descendants. |
-| **SimpleRagdoll** | Applies/removes `BallSocketConstraint` ragdoll on any character. |
+| **ProfileLoader** | Opens one ProfileStore session per player on the server and applies the game’s migrations. |
 | **StateMachine** | FSM wrapper around attributes and ValueObjects. Covered in [State pattern](#state-pattern). |
 | **ObservableUtil** | Devkit subscriptions and scoped observers. Covered in [ObservableUtil](#observableutil). |
 | **ResumeAfter** | Wait for one input with `first` or every input with `all`. Save the returned bin, then call `coroutine.yield()` on the next line. |

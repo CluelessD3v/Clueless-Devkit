@@ -1,7 +1,7 @@
-# Vendor Catalog
+# Devkit Catalog
 
 Before writing any utility function or helper, check this catalog first.
-If a vendor module covers the need, use it — never reimplement what already exists.
+Use an existing Devkit module when it covers the need.
 
 ---
 
@@ -170,17 +170,9 @@ Alternative spring implementation (SOLARSCUFFLE_BOT / Great_Bird). Procedural an
 
 ---
 
-## SimpleRagdoll
-**Path:** `ReplicatedStorage.Vendor.SimpleRagdoll`
+## CameraShakeUtil (Client)
 
-Applies and removes a `BallSocketConstraint`-based ragdoll on any R15 or R6 character. Use instead of manually wiring motor/constraint physics for death or stagger effects.
-
----
-
-## CameraShake
-**Path:** `ReplicatedStorage.Vendor.CameraShake`
-
-Camera trauma and shake effects. Use for explosions, impacts, and environmental feedback instead of manually offsetting `workspace.CurrentCamera.CFrame`.
+Use `Devkit.CameraShakeUtil.shake` for a temporary shake. Keep the returned stop function in the effect's cleanup bin.
 
 ---
 
@@ -333,13 +325,6 @@ Number formatting utilities — comma separators, K/M/B abbreviations, padding, 
 
 ---
 
-## DebugVisualize
-**Path:** `ReplicatedStorage.Vendor.DebugVisualize`
-
-Runtime debug visualisation — draws parts, spheres, rays, and labels in the world. Use for spatial debugging instead of spawning manual `Part` instances.
-
----
-
 ## Grids
 **Path:** `ReplicatedStorage.Devkit.Grids`
 
@@ -350,7 +335,7 @@ Generates structured sets of world positions for spawn points and area layouts. 
 ## ProfileLoader
 **Path:** `ReplicatedStorage.Devkit.ProfileLoader`; public access: `Devkit.ProfileLoader.new(info)` on the server.
 
-[PlayerData](../../../../src/Game/README.md#player-data) configures the store, template and migrations. Services receive the live save and their own cleanup bin through `onPlayerLoaded(player, data, bin)`. Use `PlayerData.getData(player)` for later requests. Only the loader opens sessions through `ReplicatedStorage.Vendor.ProfileStore`.
+[PlayerData](../../../../src/Game/README.md#player-data) configures the store, template and migrations. Services receive the live save and their own cleanup bin through `onPlayerLoaded(player, data, bin)`. Use `PlayerData.getData(player)` for later requests. [ProfileLoader](../../../../src/Devkit/ProfileLoader/init.luau) opens sessions through its `ProfileStore` child.
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: style-check
-description: Review recently edited Luau code for style compliance. Use before reporting any coding task complete. Checks strict mode, module headers, const/local discipline, comment quality, vendor reuse, and naming conventions.
+description: Review recently edited Luau code for style compliance. Use before reporting any coding task complete. Checks strict mode, module headers, const/local discipline, comment quality, Devkit reuse, and naming conventions.
 allowed-tools: Bash Read Glob Grep
 paths: "**/*.luau"
 ---
@@ -21,13 +21,13 @@ Get-ChildItem -Path "src" -Recurse -Filter "*.luau" |
 
 Fix every reported violation before continuing to Step 2.
 
-## Step 2 — Vendor check
+## Step 2 — Devkit check
 
-Read [vendor-catalog.md](references/vendor-catalog.md).
+Read [devkit-catalog.md](references/devkit-catalog.md).
 
 For each recently edited file, verify that no custom utility reimplements something
-already covered by a vendor module. If it does, replace the custom code with the
-vendor API and note the change.
+already covered by a Devkit module. If it does, replace the custom code with the
+Devkit API and note the change.
 
 ## Step 3 — Semantic review
 
@@ -70,4 +70,4 @@ Report what was fixed before marking the task done.
 ## Additional resources
 
 - Full style guide with annotated examples: `.claude/Styleguide.md`
-- Vendor module catalog: [vendor-catalog.md](references/vendor-catalog.md)
+- Devkit module catalog: [devkit-catalog.md](references/devkit-catalog.md)

@@ -117,7 +117,7 @@ return inLobby
 
 ---
 
-## Vendor
+## Devkit
 
 ### `Devkit.CleanupUtil`
 
@@ -254,7 +254,6 @@ wally install                      # install packages
 | `Bootstrap/Main.client.luau` | `StarterPlayer/StarterPlayerScripts/Main` |
 | `Bootstrap/Main.server.luau` | `ServerScriptService/Main` |
 | `Devkit/` | `ReplicatedStorage/Devkit` |
-| `Vendor/` | `ReplicatedStorage/Vendor` |
 | [Game/](src/Game/README.md) | `ServerStorage/Game` at build time, filtered copy in `ReplicatedStorage/Game` at runtime |
 
 ### Module types
@@ -309,7 +308,7 @@ to be — no length target. Prioritise precision and clarity over brevity.
 ## Implementation Guidelines
 > Optional. Omit entirely if there are no strong opinions on how.
 
-Bullet points only. Each point is a constraint, a pattern to follow, a vendor API
+Bullet points only. Each point is a constraint, a pattern to follow, a Devkit API
 to prefer, or a footgun to avoid — not a step-by-step recipe. Think "steer away
 from wrong turns", not "here is the algorithm".
 ```
@@ -337,8 +336,8 @@ Keep it to bullet points. The closing note + the AC checkboxes are the complete 
 ### Stop-and-ask rule
 If at any point a spec is ambiguous, contradicts the existing code, or the right approach is genuinely unclear — **stop**. Describe the incongruency in one sentence and wait for direction. Never resolve ambiguity by guessing or by picking the path of least resistance.
 
-### Vendor-check rule
-Before writing any utility function or helper, check `.claude/skills/style-check/references/vendor-catalog.md`. If a vendor module covers the need, use it — never reimplement what already exists.
+### Devkit reuse
+Before writing any utility function or helper, check `.claude/skills/style-check/references/devkit-catalog.md`. Use an existing Devkit module when it covers the need.
 
 ### Issue-first rule
 No production code without an open GitHub issue. If the work doesn't map to an existing issue, flag it to the user before writing code. Creating issues is the PM's job (via `/new-build`); coding is Claude's job.

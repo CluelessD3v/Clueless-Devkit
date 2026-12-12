@@ -12,9 +12,6 @@
     "ReplicatedStorage": {
       "Devkit": {
         "$path": "src/Devkit"
-      },
-      "Vendor": {
-        "$path": "src/Vendor"
       }
     },
     "ServerStorage": {

@@ -67,7 +67,7 @@ function ProfileLoader.new<T>(info: ProfileLoaderInfo<T>)
     end
     assert(count == version, `[ProfileLoader] Expected migrations 1 through {version}, got {count}`)
 
-    const ProfileStore = require(script.Parent.Parent.Vendor.ProfileStore)
+    const ProfileStore = require(script.ProfileStore)
     const store = ProfileStore.New(info.name, template :: any)
     const source = if info.mock then store.Mock else store
     type Profile = ProfileStore.Profile<T>
