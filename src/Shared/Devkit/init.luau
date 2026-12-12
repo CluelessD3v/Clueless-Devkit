@@ -3,10 +3,12 @@
     Devkit (Shared)
     ===============
     Author: Clueless_Dev (1761758398)
-    Updated: 26/12/02
+    Updated: 26/12/11
 
     Shared utilities, lifecycle bootstrapping, and public types.
 ]]
+
+const RunService = game:GetService("RunService")
 
 const AnimistaUtil = require(script.AnimistaUtil)
 const CleanupUtil = require(script.CleanupUtil)
@@ -176,6 +178,27 @@ const Devkit = {
     Typewriter = Typewriter,
     WeightedTableUtil = WeightedTableUtil,
 }
+
+if RunService:IsClient() then
+    const UserInputService = game:GetService("UserInputService")
+    const preferredInput = Observable.new(UserInputService.PreferredInput, true)
+
+    --[=[
+        @client
+
+        preferredInput
+        ==============
+
+        Read `Value` to pick the right button prompts when a menu opens.
+        Listen to `Changed` to swap them if the player switches input methods.
+        The menu owns its connection. Devkit keeps the observable for the session.
+    ]=]
+    Devkit.preferredInput = preferredInput
+
+    UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+        preferredInput.Value = UserInputService.PreferredInput
+    end)
+end
 
 --[=[
 	Wraps a hook call in pcall and re-raises with the original error line

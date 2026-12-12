@@ -206,7 +206,6 @@ Fades UI elements or parts in and out. Use instead of manual `TweenService` opac
 
 ---
 
-## TargetDeviceUtil (Utils)
-**Path:** `ReplicatedStorage.Utils.TargetDeviceUtil`
+## Devkit.preferredInput (Client)
 
-Detects the player's input device (PC, mobile, console). Use for conditional UI or input handling based on platform.
+Read `Devkit.preferredInput.Value` for the current `Enum.PreferredInput`. A player on a tablet can switch to a gamepad, so use `Devkit.preferredInput.Changed` to update prompts while they're visible. Put the connection in the view's cleanup bin.
