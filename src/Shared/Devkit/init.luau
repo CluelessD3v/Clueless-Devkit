@@ -19,6 +19,7 @@ const NoiseUtil = require(script.NoiseUtil)
 const NumberFormatUtil = require(script.NumberFormatUtil)
 const ObservableUtil = require(script.ObservableUtil)
 const ObservableValue = require(script.ObservableValue)
+const PointingBeam = require(script.PointingBeam)
 const RichText = require(script.RichText)
 const SFX = require(script.SFX)
 const SonaSpringUtil = require(script.SonaSpringUtil)
@@ -153,6 +154,9 @@ export type RBezierPath = LineUtil.RBezierPath
 export type FbmArgs = NoiseUtil.FbmArgs
 export type ClockFormat = NumberFormatUtil.ClockFormat
 export type ObservableValue<T> = ObservableValue.ObservableValue<T>
+export type BeamSource = PointingBeam.BeamSource
+export type BeamTarget = PointingBeam.BeamTarget
+export type BeamParams = PointingBeam.BeamParams
 export type SFXSource = SFX.SFXSource
 export type SFXTarget = SFX.SFXTarget
 export type SFXEffect = SFX.SFXEffect
@@ -218,6 +222,7 @@ if RunService:IsClient() then
         while it's moving. See SFX.luau for the Studio setup and wiring.
     ]=]
     Devkit.SFX = SFX
+    Devkit.PointingBeam = PointingBeam
     Devkit.UICutout = UICutout
     Devkit.View = View
 

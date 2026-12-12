@@ -224,6 +224,26 @@ Animates text appearing character by character. Use for dialogue, announcements,
 
 ---
 
+## PointingBeam (Client)
+**Path:** `ReplicatedStorage.Devkit.PointingBeam`; public access: `Devkit.PointingBeam`.
+
+A service can tell a player which objective is active through Zap. Their controller draws the guide and removes it when the step ends.
+
+```lua
+const PointingBeam = Devkit.PointingBeam
+bin.findFuel = PointingBeam.closest(player, fuelCans)
+
+-- After pickup:
+Devkit.CleanupUtil.cleanKeys(bin, "findFuel")
+bin.refuel = PointingBeam.create(player, boat.FuelTank, { width = 0.5 })
+```
+
+Each cleanup function stops one beam. Use a player to follow their character through respawns, `"Cursor"` to follow the mouse or `"Center"` for a fixed crosshair. A part, model or attachment moves with the world. A Vector3 stays put.
+
+`closest` reads the same list each frame. Keep that list up to date as new targets appear. If every target leaves Workspace, the beam hides until one returns. Empty the step's bin even if the beam is hidden.
+
+---
+
 ## UICutout (Client)
 **Path:** `ReplicatedStorage.Devkit.UICutout`
 
