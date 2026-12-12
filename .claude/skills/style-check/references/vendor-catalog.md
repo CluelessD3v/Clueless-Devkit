@@ -120,17 +120,17 @@ Unified networking wrapper that combines `RemoteEvent`, `RemoteFunction`, and a 
 
 ---
 
-## Observable
-**Path:** `ReplicatedStorage.Devkit.Observable`
+## ObservableValue
+**Path:** `ReplicatedStorage.Devkit.ObservableValue`
 
-A typed proxy that wraps a value and exposes a `Changed` signal. Assigning through the proxy fires `Changed`; calling it as a function silently updates the value without notifying listeners. Use when you need a value that other systems can reactively subscribe to without importing a manager. Pairs with `ObservableUtil.observableChanged` and `ObservableUtil.observeObservable`.
+Create a value with `Devkit.ObservableValue.new(100)`. Assigning `health.Value = 80` fires `Changed(80, 100)`; calling `health(50)` updates it silently. Equal values only fire when `FireIfSameValue` is true. Use `ObservableUtil.observableChanged` or `ObservableUtil.observeObservable` if you also need the current value when you subscribe. Put `health.Destroy` in the owner's cleanup bin.
 
 ---
 
 ## NamedSignal
 **Path:** `ReplicatedStorage.Devkit.NamedSignal`
 
-Creates local signals whose callback parameters can be named through function types. Observable, StateMachine, and Relay use it internally. Store returned connections in a cleanup bin, and destroy the signal when its owner is done.
+Creates local signals whose callback parameters can be named through function types. ObservableValue, StateMachine, and Relay use it internally. Store returned connections in a cleanup bin, and destroy the signal when its owner is done.
 
 ---
 

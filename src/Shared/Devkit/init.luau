@@ -17,8 +17,8 @@ const LineUtil = require(script.LineUtil)
 const NamedSignal = require(script.NamedSignal)
 const NoiseUtil = require(script.NoiseUtil)
 const NumberFormatUtil = require(script.NumberFormatUtil)
-const Observable = require(script.Observable)
 const ObservableUtil = require(script.ObservableUtil)
+const ObservableValue = require(script.ObservableValue)
 const RichText = require(script.RichText)
 const SonaSpringUtil = require(script.SonaSpringUtil)
 const SpatialQueryUtil = require(script.SpatialQueryUtil)
@@ -144,7 +144,7 @@ export type Grid = Grids.Grid
 export type RBezierPath = LineUtil.RBezierPath
 export type FbmArgs = NoiseUtil.FbmArgs
 export type ClockFormat = NumberFormatUtil.ClockFormat
-export type Observable<T> = Observable.Observable<T>
+export type ObservableValue<T> = ObservableValue.ObservableValue<T>
 export type RichTextParams = RichText.RichTextParams
 export type RichTextStrokeParams = RichText.StrokeParams
 export type RichTextMarkParams = RichText.MarkParams
@@ -169,8 +169,8 @@ const Devkit = {
     NamedSignal = NamedSignal,
     NoiseUtil = NoiseUtil,
     NumberFormatUtil = NumberFormatUtil,
-    Observable = Observable,
     ObservableUtil = ObservableUtil,
+    ObservableValue = ObservableValue,
     ResumeAfter = require(script.ResumeAfter),
     RichText = RichText,
     SonaSpringUtil = SonaSpringUtil,
@@ -206,7 +206,7 @@ if RunService:IsClient() then
     Devkit.Prisma = require(script.Prisma)
 
     const UserInputService = game:GetService("UserInputService")
-    const preferredInput = Observable.new(UserInputService.PreferredInput, true)
+    const preferredInput = ObservableValue.new(UserInputService.PreferredInput)
 
     --[=[
         @client

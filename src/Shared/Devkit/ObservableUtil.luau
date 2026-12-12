@@ -3,7 +3,7 @@
     ObservableUtil (Shared)
     =======================
     Author: Clueless_Dev (1761758398)
-    Updated: 26/12/11
+    Updated: 26/12/12
 
     React to changes in Roblox instances or values supplied by your own
     systems. Change listeners deliver the current value during registration
@@ -33,7 +33,7 @@ export type ISource<T> = {
 }
 export type IObservable<T> = {
 	Value: T,
-	Changed: { Connect: (any, (T, T?) -> ()) -> any },
+	read Changed: { read Connect: (any, (T, T?) -> ()) -> any },
 }
 
 const ObservableUtil = {}
@@ -680,6 +680,7 @@ end
 	Subscribe to Changed on an object exposing Value. Unless skip is true,
 	registration delivers Value inline with nil as the previous value.
 	Later new and previous values are forwarded from the observable's signal.
+	If the first call fails, the listener disconnects before the error propagates.
 
 	@return any -- Connection returned by Changed:Connect; caller owns it.
 ]=]
@@ -688,13 +689,15 @@ function ObservableUtil.observableChanged<T>(
 	callback:   (new: T, old: T?) -> (),
 	skip:       boolean?
 )
-	const conn = observable.Changed:Connect(function(new: T, old: T?)
-		callback(new, old)
-	end)
+	const connection = observable.Changed:Connect(callback)
 	if not skip then
-		callback(observable.Value, nil)
+		const ok, err = pcall(callback, observable.Value, nil)
+		if not ok then
+			CleanupUtil.empty({ connection })
+			error(err, 0)
+		end
 	end
-	return conn
+	return connection
 end
 
 --[=[
@@ -788,20 +791,34 @@ end
 	Observe an object exposing Value and Changed, with a bin for each callback's
 	resources. The callback runs immediately with nil as its previous value.
 	CleanupUtil empties the bin before later deliveries, reusing its table.
+	If the first call fails, the subscription and its bin are cleaned up.
 
 	@return () -> () -- Caller-owned cleanup; disconnects the listener and cleans
 	    the current value's resources. Cleanup callbacks can yield or raise.
 ]=]
 function ObservableUtil.observeObservable<T>(observable: IObservable<T>, callback: (bin: CleanupUtil.RCleanupBin, new: T, old: T?) -> ())
-	const bin = {}
-	const stateBin = CleanupUtil.nest(bin)
-	table.insert(bin, ObservableUtil.observableChanged(observable, function(curr: T, prev: T?)
+	const stateBin: CleanupUtil.RCleanupBin = {}
+	local active = true
+	const ok, connectionOrError = pcall(ObservableUtil.observableChanged, observable, function(curr: T, prev: T?)
+		-- NamedSignal can finish dispatching the current change after Disconnect.
+		if not active then
+			return
+		end
 		CleanupUtil.empty(stateBin)
 		callback(stateBin, curr, prev)
-	end))
+	end)
+	if not ok then
+		active = false
+		CleanupUtil.empty(stateBin)
+		error(connectionOrError, 0)
+	end
 
+	-- A cleanup function can write to the same observable. Stop listening first.
+	const subscription = { connectionOrError }
 	return function()
-		CleanupUtil.empty(bin)
+		active = false
+		CleanupUtil.empty(subscription)
+		CleanupUtil.empty(stateBin)
 	end
 end
 
