@@ -205,8 +205,40 @@ Each play returns a stop function. One-shots clean up when they finish. An asset
 ---
 
 ## PathUtil
-**Path:** `ReplicatedStorage.Vendor.PathUtil`
-Pathfinding utility wrapping `PathfindingService`. Use for NPC/bot navigation instead of raw `ComputeAsync` calls.
+**Path:** `ReplicatedStorage.Devkit.PathUtil`; public access: `Devkit.PathUtil`.
+
+Use `moveTo` for a clear, straight run. A position getter lets the target move. A speed getter can read a stat each frame.
+
+```lua
+const PathUtil = Devkit.PathUtil
+bin.chase = PathUtil.moveTo(npc, function()
+    return target:GetPivot().Position
+end, {
+    speed = function() return walkSpeed.value.Value end,
+    arrivalRadius = 4,
+    timeout = 5,
+})
+```
+
+For a route around obstacles, call `getWaypoints(start, goal, { path = path })`. It yields and recomputes the route even on a reused Path. Omit the third argument to let PathUtil create and destroy its own Path.
+
+```lua
+const route = PathUtil.getWaypoints(npc:GetPivot().Position, goal)
+if #route > 0 then
+    bin.walk = PathUtil.followPath(npc, route, {
+        onWaypointReached = function(waypoint, index)
+            print(index, waypoint.status, waypoint.label)
+        end,
+        onFinished = function(reason)
+            print(reason)
+        end,
+    })
+end
+```
+
+Both movers use `PivotTo`, so the caller handles jumps, custom traversal and replanning. Speed is in studs per second. Turn rate is in degrees per second; zero preserves rotation. The arrival radius only applies at the end. Finishing reports `"reached"` or `"timeout"`. Calling the cleanup function or starting another move on that instance cancels silently.
+
+Use `getStandOffPosition(origin, goal, padding, raycastParams)` to stop short of the first hit or the goal. The last two arguments are optional.
 
 ---
 
