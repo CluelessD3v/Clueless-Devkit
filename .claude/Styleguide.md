@@ -19,8 +19,8 @@ The game has three server-driven phases — `lobby`, `match`, and `matchEnd` —
 
 `Devkit.bootstrap` is the standard entry point for loading a group of related systems. It runs modules through two phases:
 
-1. **Require phase** — every module is `require`d in order. Top-level code executes here. This is sufficient for most setup work.
-2. **`onReady` phase** — after *all* modules have been required, `onReady()` is called on each that exposes it. Safe for cross-system communication — every module's top-level code has already run.
+1. **Require and initialize**: Bootstrap requires each module in order and waits for its optional `onInit(flags)` to finish before loading the next module.
+2. **Start the hooks**: After every module has initialized, bootstrap starts each `onReady(flags)` in its own thread and returns without waiting for the hooks to finish.
 
 ```lua
 -- ServerMain.server.luau
@@ -106,9 +106,7 @@ return true
 
 #### Lifecycle hooks
 
-When loaded via `Devkit.bootstrap`, a module can optionally expose `onReady()`. This runs after every module in the batch has been required — safe to reference state set up by other modules.
-
-In `RoundCycle`, the round loop should not start before `PlayerServer` has initialized players. `onReady` guarantees that order:
+If the round loop needs players to have a starting score, set it in `PlayerServer.onInit`. By the time `RoundCycle.onReady` runs, every `onInit` has finished. The loop can yield directly because bootstrap gives it its own thread.
 
 ```lua
 -- RoundCycle.luau  (with onReady)
@@ -117,18 +115,15 @@ local RoundCycle = {}
 -- Top-level: runs during the require phase
 GameState:SetAttribute('RoundState', 'lobby')
 
--- onReady: every module's top-level code has already run by now
 function RoundCycle.onReady()
-    task.spawn(function()
-        while true do
-            task.wait(30)
-            GameState:SetAttribute('RoundState', 'match')
-            task.wait(120)
-            GameState:SetAttribute('RoundState', 'matchEnd')
-            task.wait(10)
-            GameState:SetAttribute('RoundState', 'lobby')
-        end
-    end)
+    while true do
+        task.wait(30)
+        GameState:SetAttribute('RoundState', 'match')
+        task.wait(120)
+        GameState:SetAttribute('RoundState', 'matchEnd')
+        task.wait(10)
+        GameState:SetAttribute('RoundState', 'lobby')
+    end
 end
 
 return RoundCycle
@@ -188,7 +183,7 @@ function PlayerServer.addScore(player: Player, amount: number)
     player:SetAttribute('Score', current + amount)
 end
 
-function PlayerServer.onReady()
+function PlayerServer.onInit()
     Players.PlayerAdded:Connect(initPlayer)
     for _, player in Players:GetPlayers() do       -- [generic for, never ipairs/pairs]
         initPlayer(player)
@@ -202,7 +197,7 @@ return PlayerServer
 
 `ObservableUtil.attributeChanged` is the primary tool for reacting to attribute state. It fires the callback immediately with the current value (pass `skip = true` to suppress), then again on every change.
 
-`RoundCycle.onReady` replaces the raw `task.spawn` loop with a reactive listener on `GameState.RoundState`:
+`RoundCycle.onReady` can also listen for changes to `GameState.RoundState`:
 
 ```lua
 -- RoundCycle.luau  (onReady)
@@ -225,17 +220,13 @@ function RoundCycle.onReady()
 
     -- Round Loop
     -- =================
-    do
-        task.spawn(function()
-            while true do
-                task.wait(30)
-                GameState:SetAttribute('RoundState', 'match')
-                task.wait(120)
-                GameState:SetAttribute('RoundState', 'matchEnd')
-                task.wait(10)
-                GameState:SetAttribute('RoundState', 'lobby')
-            end
-        end)
+    while true do
+        task.wait(30)
+        GameState:SetAttribute('RoundState', 'match')
+        task.wait(120)
+        GameState:SetAttribute('RoundState', 'matchEnd')
+        task.wait(10)
+        GameState:SetAttribute('RoundState', 'lobby')
     end
 end
 ```

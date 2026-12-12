@@ -34,8 +34,8 @@ Guidelines for working in this pure Luau Roblox game project.
 
 - Main client/server bootstraps shared modules first, then side-specific handlers.
 - Modules may expose `onInit(flags)` and `onReady(flags)`.
-- Use `onInit` for setup that must happen during module bootstrap.
-- Use `onReady` for cross-system wiring, frame loops, tag scans, reactive subscriptions, and anything that depends on other modules already existing.
+- Use `onInit` for setup other modules need at startup. Bootstrap waits for each `onInit` before requiring the next module.
+- After initialization, bootstrap starts each `onReady` in its own thread and returns without waiting for the hooks to finish. Use it for cross-system wiring, frame loops, tag scans, and subscriptions. Never assume another `onReady` has finished.
 
 ## Coding Practices
 

@@ -231,8 +231,8 @@ A module can return anything. The bootstrapper only calls lifecycle hooks if the
 
 `Devkit.bootstrap(modules, flags)` — two passes:
 
-1. **Require + `onInit`** — each module is required top-to-bottom. If the return is a table with `onInit`, `onInit(flags)` is called immediately. Only use `onInit` when you need `flags` at setup time; top-level code is fine for everything else.
-2. **`onReady`** — once all modules are loaded, `onReady(flags)` is called on each that exposes it. Safe for cross-module wiring — every module's top-level code and `onInit` have already run.
+1. **Require + `onInit`**: Bootstrap requires each module in order and waits for its optional `onInit(flags)` to finish. An error here stops bootstrap.
+2. **`onReady`**: Once initialization finishes, bootstrap starts each `onReady(flags)` in its own thread. If one hook yields or errors, the others can still start. When bootstrap returns, some hooks may still be running.
 
 `ServerMain` boots SharedModules then ServerModules, then sets `Constants.attributes.serverLoaded` on `GameState`. `ClientMain` waits for that attribute *and* for the local player to have the `Constants.tags.initializedPlayer` tag before booting SharedModules then ClientModules.
 

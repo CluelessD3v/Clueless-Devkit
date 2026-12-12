@@ -221,29 +221,31 @@ const function callLifecycleHook<F>(hookName: string, modName: string, fn: (flag
 		-- Level 0 means Luau won't append its own " - Script:N" suffix,
 		-- because we already have the original location embedded in `firstLine`.
 	end
+
+	if hookName == "onReady" then
+		print(`{modName}.onReady finished`)
+	end
 end
 
 --[=[
+	@yields
+
 	bootstrap
-	===========================
-	Loads a list of modules in two passes:
+	=========
 
-	Pass 1 — requires every module top-to-bottom. Requiring already runs
-	         top-level code, which acts as implicit init. `onInit` is an
-	         optional hook for modules that need the flags table during setup.
+	Requires each module in order and waits for its optional `onInit` to
+	finish before loading the next one. A module with the `Enabled` attribute
+	set to false is skipped.
 
-	Pass 2 — once *everything* is loaded, calls `onReady` on each module.
-	         Because all modules exist by this point, `onReady` is the safe
-	         place for cross-system wiring, frame loops, tag scanning, etc.
+	Once every module has initialized, each `onReady` runs in its own thread.
+	For example, a round loop can wait for players while other modules start.
+	If another module needs something at startup, set it up in `onInit`.
 
-	Both hooks are completely optional. A module can return anything —
-	the bootstrapper only calls a hook if it finds it on a table return.
+	`bootstrap` returns once all `onReady` hooks have started. An error in
+	`require` or `onInit` stops bootstrap. An `onReady` error is reported
+	in that hook's thread and the remaining hooks still start.
 
-	Modules with `Enabled = false` (as an instance Attribute) are skipped
-	entirely, which is handy for disabling systems during testing.
-
-	@param modules  {ModuleScript}  -- Modules to load, in order.
-	@param flags    F               -- Shared table forwarded into every hook.
+	@param flags -- Passed unchanged to both hooks.
 ]=]
 function Devkit.bootstrap<F>(modules: {ModuleScript}, flags: F)
 	const loadedPairs: { { mod: Lifecycle<F>, name: string } } = {}
@@ -277,15 +279,12 @@ function Devkit.bootstrap<F>(modules: {ModuleScript}, flags: F)
 	print("All modules initialized!")
 
 	-- ── Pass 2: onReady ──────────────────────────────────────────────────
-	print("Readying game!")
 	for _, entry in loadedPairs do
 		if entry.mod.onReady then
-			callLifecycleHook("onReady", entry.name, entry.mod.onReady, flags)
-			print(`  ✓ {entry.name} ready`)
+			task.spawn(callLifecycleHook, "onReady", entry.name, entry.mod.onReady, flags)
 		end
 	end
-	print("All modules ready!")
-
+	print("All onReady hooks started!")
 end
 
 return Devkit
