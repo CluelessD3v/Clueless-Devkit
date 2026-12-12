@@ -22,53 +22,20 @@ The game has three server-driven phases — `lobby`, `match`, and `matchEnd` —
 1. **Require and initialize**: Bootstrap requires each module in order and waits for its optional `onInit(flags)` to finish before loading the next module.
 2. **Start the hooks**: After every module has initialized, bootstrap starts each `onReady(flags)` in its own thread and returns without waiting for the hooks to finish.
 
-```lua
--- ServerMain.server.luau
---!strict                                              -- [strict mode on every module]
-local ReplicatedStorage = game:GetService('ReplicatedStorage') -- [services: PascalCase]
-const Devkit            = require(ReplicatedStorage.Devkit)   -- [requires: PascalCase]
-                                                               -- [vertically aligned]
-local ServerModules = script.Parent.Modules
-local SharedModules = ReplicatedStorage.SharedModules
-
-Devkit.bootstrap({
-    ServerModules.RoundCycle,
-    ServerModules.PlayersManager,
-    SharedModules.MineService,
-}, Registry.flags)
-```
-
-```lua
--- ClientMain.server.luau  (ReplicatedStorage, RunContext = Client)
---!strict
-local ReplicatedStorage = game:GetService('ReplicatedStorage')
-const Devkit            = require(ReplicatedStorage.Devkit)
-
-local SharedModules = script.Parent.SharedModules
-
-Devkit.bootstrap({
-    SharedModules.PlayerStateManager,
-    SharedModules.MusicHandler,
-}, Registry.flags)
-```
-
-Main scripts are thin entry points — their only job is to boot the right modules. All logic belongs in the modules they load.
+The [server](../src/Server/Main.server.luau) and [client](../src/Client/Main.client.luau) already call `Devkit.bootstrap`. To add the round loop, create `src/Game/Rounds/Service.luau`. Put the UI in `Rounds/Controller.luau`. Both can require `script.Parent.RoundConfig` to read the same settings.
 
 ## Script types
 
-All active modules (Systems and Services) are auto-bootstrapped via `Devkit.bootstrap`. The affix signals the type:
-- **`*System`** — stateful, lifecycle-only, no public API.
-- **`*Service`** — stateful, also exports a public API table.
-- **`*Util`** — passive library in `Utils/`, never bootstrapped, required on demand.
+Only modules named exactly `Service` and `Controller` start automatically. You can nest another feature folder under Rounds, for example `Rounds/Voting`, and give it its own pair of entry points.
 
-### Systems / Services (formerly PseudoScripts / API Modules)
+The server keeps `Service` and its children private. Everything else in the [feature folder](../src/Game/README.md) goes to clients. A module named `VotingService` would be shared and would only run if you required it.
 
-A **System** (`*System`) is a `ModuleScript` whose primary purpose is to execute logic, not export an API. It sets up listeners and manages a system's lifecycle when required. It returns `true` (or a table when lifecycle hooks are needed) to signal successful loading.
+### Services and controllers
 
-A **Service** (`*Service`) does the same but additionally exports a table of functions for other modules to call.
+An entry point can return a table with functions other features call, expose lifecycle hooks, or simply return `true` after setting up its listeners.
 
 ```lua
--- RoundCycle.luau
+-- Rounds/Service.luau
 --!strict
 --[[
     RoundCycle (Server)        -- [module header: name + context]
@@ -109,10 +76,10 @@ return true
 If the round loop needs players to have a starting score, set it in `PlayerServer.onInit`. By the time `RoundCycle.onReady` runs, every `onInit` has finished. The loop can yield directly because bootstrap gives it its own thread.
 
 ```lua
--- RoundCycle.luau  (with onReady)
+-- Rounds/Service.luau (with onReady)
 local RoundCycle = {}
 
--- Top-level: runs during the require phase
+-- Runs when this module is first required.
 GameState:SetAttribute('RoundState', 'lobby')
 
 function RoundCycle.onReady()

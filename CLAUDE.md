@@ -254,16 +254,15 @@ wally install                      # install packages
 | `Client/` | `StarterPlayer/StarterPlayerScripts` |
 | `Server/` | `ServerScriptService` |
 | `Shared/` | `ReplicatedStorage` |
+| [Game/](src/Game/README.md) | `ServerStorage/Game` at build time, filtered copy in `ReplicatedStorage/Game` at runtime |
 
 ### Module types
 
-Bootstrapped modules live in `ClientModules`, `ServerModules`, or `SharedModules`. The name suffix signals intent:
+Each folder in `src/Game` can contain a server `Service`, a client `Controller`, shared helpers, and more feature folders. Discovery stops at ModuleScripts. Only the exact names `Service` and `Controller` start automatically.
 
-- **`*Service`** — exports a public API table. May also expose lifecycle hooks.
-- **`*Handler` / `Init*`** — side-effect only, no public API. Equivalent to a pseudo-script.
-- **`*Util`** — passive library under `Utils/`. No side effects on require. Never bootstrapped; required on demand.
+Keep private code under `Service`. Everything else is shared, including files like `InventoryService.luau`. Require helpers directly using relative paths and avoid circular requires.
 
-A module can return anything. The bootstrapper only calls lifecycle hooks if the return is a table that exposes them. `Enabled = false` as an instance attribute skips a module entirely.
+A module can return anything. Bootstrap calls hooks only on tables that expose them. Set the entry point's `Enabled` attribute to false to skip automatic startup.
 
 ### Bootstrapper (`Devkit`)
 
@@ -272,7 +271,7 @@ A module can return anything. The bootstrapper only calls lifecycle hooks if the
 1. **Require + `onInit`**: Bootstrap requires each module in order and waits for its optional `onInit(flags)` to finish. An error here stops bootstrap.
 2. **`onReady`**: Once initialization finishes, bootstrap starts each `onReady(flags)` in its own thread. If one hook yields or errors, the others can still start. When bootstrap returns, some hooks may still be running.
 
-`ServerMain` boots SharedModules then ServerModules, then sets `Constants.attributes.serverLoaded` on `GameState`. `ClientMain` waits for that attribute *and* for the local player to have the `Constants.tags.initializedPlayer` tag before booting SharedModules then ClientModules.
+The server starts services in `ServerStorage.Game` and publishes a copy without the `Service` branches. The client waits for the complete copy before starting controllers. On each side, `Devkit.getFeatureModules` sorts by numeric `Order` (default 0), then folder path.
 
 ### `Constants`
 
@@ -284,7 +283,7 @@ Global registry of every `Relay` wire in the game. A `Relay` unifies `RemoteEven
 
 ### Data layer
 
-`PlayerDataService` (server, `ServerModules`) wraps `ProfileStore`. On a successful profile load it fires `Relays.playerData.profileLoaded`, which triggers per-service `initPlayer` calls and finally tags the player with `Constants.tags.initializedPlayer` — the signal that the client is safe to boot.
+If you're using `PlayerDataService` with `ProfileStore`, fire `Relays.playerData.profileLoaded` after loading the profile, run the services' `initPlayer` callbacks, then tag the player with `Constants.tags.initializedPlayer`. Controllers that use profile data should wait for that tag. Bootstrap doesn't wait for per-player setup.
 
 ---
 

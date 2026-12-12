@@ -5,6 +5,11 @@
     "ReplicatedStorage": {
       "$path": "src/Shared"
     },
+    "ServerStorage": {
+      "Game": {
+        "$path": "src/Game"
+      }
+    },
     "ServerScriptService": {
       "$path": "src/Server"
     },

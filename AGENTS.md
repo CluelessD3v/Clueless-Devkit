@@ -21,10 +21,10 @@ Guidelines for working in this pure Luau Roblox game project.
 
 ## Architecture
 
-- The project follows a service-based architecture: services provide domain capabilities, while handlers compose those capabilities into orchestrated gameplay behavior.
-- Shared services live in `src/Shared/SharedModules`.
-- Client-only orchestration lives in `src/Client/ClientScripts`.
-- Server-only orchestration lives in `src/Server/ServerScripts`.
+- Group gameplay by feature under [src/Game](src/Game/README.md). Each folder can have a `Service`, a `Controller`, shared modules, and nested features.
+- Rojo maps `src/Game` to `ServerStorage.Game`. The server keeps that tree and publishes a filtered copy to `ReplicatedStorage.Game`. Use relative requires inside features.
+- Only `Service` and its descendants stay private. Put server-only helpers under `Service/init.luau`. A sibling named `InventoryService` is shared.
+- Keep the two startup scripts in `src/Server` and `src/Client`. Devkit and other always-replicated dependencies live in `src/Shared`.
 - Views own UI mount/dismount lifecycle and should keep UI connections, springs, and temporary state inside their view cleanup bin.
 - Config modules hold tuning data and should return frozen data when practical.
 - Type modules should stay inert: export types, stable state names, and frozen lookup tables, but do not own runtime behavior.
@@ -32,7 +32,8 @@ Guidelines for working in this pure Luau Roblox game project.
 
 ## Lifecycle
 
-- Main client/server bootstraps shared modules first, then side-specific handlers.
+- Only ModuleScripts named exactly `Service` (server) or `Controller` (client) start automatically. Discovery follows folders and stops at ModuleScripts. Require helpers directly and keep requires acyclic.
+- Entry points start by ascending numeric `Order` attribute (default 0), then folder path. Set `Enabled` to false to skip automatic startup.
 - Modules may expose `onInit(flags)` and `onReady(flags)`.
 - Use `onInit` for setup other modules need at startup. Bootstrap waits for each `onInit` before requiring the next module.
 - After initialization, bootstrap starts each `onReady` in its own thread and returns without waiting for the hooks to finish. Use it for cross-system wiring, frame loops, tag scans, and subscriptions. Never assume another `onReady` has finished.
@@ -48,7 +49,7 @@ Guidelines for working in this pure Luau Roblox game project.
 const x: number? = if y then z else nil
 ```
 
-- Prefer existing libraries in `src/Shared/Devkit` and `src/Shared/Vendor`, plus existing services in `src/Shared/SharedModules` (if working in a handler), before writing new utility behavior.
+- Check `src/Shared/Devkit`, `src/Shared/Vendor`, and existing features in `src/Game` before writing new utility behavior.
 
 ### Table Naming: `info` vs `params`
 

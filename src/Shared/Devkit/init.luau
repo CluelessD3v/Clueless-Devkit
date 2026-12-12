@@ -226,90 +226,127 @@ if RunService:IsClient() then
 end
 
 --[=[
-	Wraps a hook call in pcall and re-raises with the original error line
-	rather than a full traceback. The error string Luau produces already
-	contains the source and line number, so we strip everything after the
-	first newline to keep the message clean.
+    getFeatureModules
+    =================
 
-	@param hookName  string   -- "onInit" or "onReady", used in the prefix.
-	@param modName   string   -- The ModuleScript name, for context.
-	@param fn        function -- The hook to call.
-	@param flags     F        -- Forwarded straight into the hook.
+    Gather the entry points you'll pass to `bootstrap`. Each folder can
+    hold a feature and any number of smaller features. Once we reach a
+    ModuleScript, its children belong to that module.
+
+    If Plots has to initialize before ItemPlacement, give Plots.Service
+    an `Order` of -1. Lower numbers go first. The default is 0, and ties
+    go by folder path.
+
+        const services = Devkit.getFeatureModules(ServerStorage.Game, "Service")
+        Devkit.bootstrap(services, {})
 ]=]
-const function callLifecycleHook<F>(hookName: string, modName: string, fn: (flags: F) -> (), flags: F)
-	const ok, err = pcall(fn, flags)
-	if not ok then
-		-- Luau error strings look like:  "Script:42: some message"
-		-- We keep only the first line so the output stays readable.
-		const firstLine = tostring(err):match("([^\n]+)") or tostring(err)
-		error(`[Bootstrap] {modName}.{hookName} failed — {firstLine}`, 0)
-		-- Level 0 means Luau won't append its own " - Script:N" suffix,
-		-- because we already have the original location embedded in `firstLine`.
-	end
+function Devkit.getFeatureModules(root: Instance, entryName: "Service" | "Controller"): {ModuleScript}
+    type Entry = { module: ModuleScript, order: number, path: string }
+    const entries: {Entry} = {}
 
-	if hookName == "onReady" then
-		print(`{modName}.onReady finished`)
-	end
+    const function visit(folder: Instance, path: string)
+        const names: { [string]: boolean } = {}
+        for _, child in folder:GetChildren() do
+            const name = child.Name
+            assert(not names[name], `[Bootstrap] Duplicate child {child:GetFullName()}`)
+            names[name] = true
+
+            if name == "Service" or name == "Controller" then
+                assert(child:IsA("ModuleScript"), `[Bootstrap] {child:GetFullName()} must be a ModuleScript`)
+                const order = child:GetAttribute("Order")
+                assert(order == nil or type(order) == "number", `[Bootstrap] {child:GetFullName()}.Order must be a number`)
+                if name == entryName then
+                    table.insert(entries, { module = child, order = order or 0, path = path })
+                end
+            elseif child:IsA("Folder") then
+                visit(child, `{path}/{name}`)
+            end
+        end
+    end
+
+    visit(root, "")
+    table.sort(entries, function(a: Entry, b: Entry)
+        return if a.order == b.order then a.path < b.path else a.order < b.order
+    end)
+
+    const modules: {ModuleScript} = {}
+    for i, entry in entries do
+        modules[i] = entry.module
+    end
+    return modules
 end
 
 --[=[
-	@yields
+    @private
+    @yields
 
-	bootstrap
-	=========
+    callLifecycleHook
+    =================
 
-	Requires each module in order and waits for its optional `onInit` to
-	finish before loading the next one. A module with the `Enabled` attribute
-	set to false is skipped.
+    Every feature uses the same two module names. Keep the full path
+    alongside the original error so you can tell which hook failed.
+]=]
+const function callLifecycleHook<F>(hookName: string, path: string, fn: (flags: F) -> (), flags: F)
+    const ok, err = pcall(fn, flags)
+    if not ok then
+        const firstLine = tostring(err):match("([^\n]+)") or tostring(err)
+        error(`[Bootstrap] {path}.{hookName} failed - {firstLine}`, 0)
+    end
 
-	Once every module has initialized, each `onReady` runs in its own thread.
-	For example, a round loop can wait for players while other modules start.
-	If another module needs something at startup, set it up in `onInit`.
+    if hookName == "onReady" then
+        print(`{path}.onReady finished`)
+    end
+end
 
-	`bootstrap` returns once all `onReady` hooks have started. An error in
-	`require` or `onInit` stops bootstrap. An `onReady` error is reported
-	in that hook's thread and the remaining hooks still start.
+--[=[
+    @yields
 
-	@param flags -- Passed unchanged to both hooks.
+    bootstrap
+    =========
+
+    Requires each module in order and waits for its optional `onInit` to
+    finish before loading the next one. A module with the `Enabled` attribute
+    set to false is skipped.
+
+    Once every module has initialized, each `onReady` runs in its own thread.
+    For example, a round loop can wait for players while other modules start.
+    If another module needs something at startup, set it up in `onInit`.
+
+    `bootstrap` returns once all `onReady` hooks have started. An error in
+    `require` or `onInit` stops bootstrap. An `onReady` error is reported
+    in that hook's thread and the remaining hooks still start.
+
+    @param flags -- Passed unchanged to both hooks.
 ]=]
 function Devkit.bootstrap<F>(modules: {ModuleScript}, flags: F)
-	const loadedPairs: { { mod: Lifecycle<F>, name: string } } = {}
+    const loadModule: (ModuleScript) -> unknown = require
+    const loaded: { { mod: Lifecycle<F>, path: string } } = {}
 
-	-- ── Pass 1: Require & onInit ─────────────────────────────────────────
-	for _, moduleScript in modules do
-		-- Attribute-gated opt-out (useful during development/testing)
-		if moduleScript:GetAttribute("Enabled") == false then
-			warn(`[Bootstrap] {moduleScript.Name} is disabled — skipping`)
-			continue
-		end
+    for _, moduleScript in modules do
+        const path = moduleScript:GetFullName()
+        if moduleScript:GetAttribute("Enabled") == false then
+            warn(`[Bootstrap] {path} is disabled - skipping`)
+            continue
+        end
 
-		const required: unknown = require(moduleScript)
-		const name = moduleScript.Name
+        const required = loadModule(moduleScript)
+        if type(required) == "table" then
+            const mod = required :: Lifecycle<F>
+            table.insert(loaded, { mod = mod, path = path })
+            if mod.onInit then
+                callLifecycleHook("onInit", path, mod.onInit, flags)
+            end
+        end
+        print(`{path} initialized`)
+    end
 
-		if type(required) == "table" then
-			const sysModule = required :: Lifecycle<F>
-			table.insert(loadedPairs, { mod = sysModule, name = name })
-
-			if sysModule.onInit then
-				callLifecycleHook("onInit", name, sysModule.onInit, flags)
-			end
-		else
-			-- Non-table returns are fine — just skip hook resolution.
-			table.insert(loadedPairs, { mod = {} :: Lifecycle<F>, name = name })
-		end
-
-		print(`✓ {name} initialized`)
-	end
-
-	print("All modules initialized!")
-
-	-- ── Pass 2: onReady ──────────────────────────────────────────────────
-	for _, entry in loadedPairs do
-		if entry.mod.onReady then
-			task.spawn(callLifecycleHook, "onReady", entry.name, entry.mod.onReady, flags)
-		end
-	end
-	print("All onReady hooks started!")
+    print("All modules initialized!")
+    for _, entry in loaded do
+        if entry.mod.onReady then
+            task.spawn(callLifecycleHook, "onReady", entry.path, entry.mod.onReady, flags)
+        end
+    end
+    print("All onReady hooks started!")
 end
 
 return Devkit
