@@ -150,7 +150,13 @@ differ; consult the module docs before choosing an owning bin.
 
 The main Devkit require exports `ISource<T>` for `get()` / `changed(callback)`
 sources and `IObservable<T>` for objects exposing `Value` and `Changed`.
-The existing wait/resume helpers retain their legacy behavior and documented limits.
+
+### `Devkit.ResumeAfter`
+
+`ResumeAfter.all(fadeIn, slideIn)` plays both tweens and waits for both.
+`ResumeAfter.first(play.Activated, back.Activated)` waits for either click.
+Both calls yield internally. Pass a signal to wait for something already playing.
+`first` disconnects its listeners and leaves the other work running.
 
 ### `StateMachine`
 

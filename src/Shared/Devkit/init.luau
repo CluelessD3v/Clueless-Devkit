@@ -167,6 +167,7 @@ const Devkit = {
     NumberFormatUtil = NumberFormatUtil,
     Observable = Observable,
     ObservableUtil = ObservableUtil,
+    ResumeAfter = require(script.ResumeAfter),
     SonaSpringUtil = SonaSpringUtil,
     SpatialQueryUtil = SpatialQueryUtil,
     SpringInstance = require(script.SpringInstance),

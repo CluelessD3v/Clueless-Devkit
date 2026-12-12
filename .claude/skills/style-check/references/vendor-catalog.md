@@ -23,12 +23,20 @@ Use change listeners for simple reactions and `observeAttribute`, `observeValue`
 The observers reuse a state bin, empty it before each callback, and return cleanup
 for both the subscription and current state. Listeners deliver initial state unless
 `skip` is true; observers always deliver it. Store returned cleanup in the owner.
-Player, character, tag, child, descendant, touch, click, and wait helpers live here.
-The wait helpers retain their documented legacy limitations.
+Player, character, tag, child, descendant, touch, and click helpers live here too.
 
 `Devkit.RCleanupBin`, `Devkit.ISource<T>`, and `Devkit.IObservable<T>` are exported
 from the main Devkit module. Internally, require the specific child when only one
 utility is needed; requiring CleanupUtil does not initialize the full facade.
+
+## ResumeAfter
+
+**Path:** `ReplicatedStorage.Devkit.ResumeAfter`; public access: `Devkit.ResumeAfter`.
+
+Pass tweens, sounds, animation tracks, functions, or signals to `first` or `all`.
+Each call starts the work together and waits for one or all inputs to finish.
+`first` disconnects its listeners without stopping the remaining work.
+Both calls yield internally, so omit the old `coroutine.yield()` after either call.
 
 ---
 

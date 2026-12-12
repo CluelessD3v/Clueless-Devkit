@@ -553,6 +553,7 @@ Key utilities in `src/Shared/Devkit/` and `src/Shared/Vendor/`:
 | **SimpleRagdoll** | Applies/removes `BallSocketConstraint` ragdoll on any character. |
 | **StateMachine** | FSM wrapper around attributes and ValueObjects. Covered in [State pattern](#state-pattern). |
 | **ObservableUtil** | Devkit subscriptions and scoped observers. Covered in [ObservableUtil](#observableutil). |
+| **ResumeAfter** | Wait for one input with `first` or every input with `all`. Both calls yield internally. |
 | **CleanupUtil** | Devkit bin cleanup and nested ownership. Covered in [Bin pattern](#bin-pattern). |
 | **ReplicatedEvent** | Unified `RemoteEvent`/`BindableEvent`/`RemoteFunction` wrapper. Covered in [Replication](#replication). |
 | **SpatialQueryUtil** | Stateful zone queries that fire `entered`/`exited` signals automatically. |

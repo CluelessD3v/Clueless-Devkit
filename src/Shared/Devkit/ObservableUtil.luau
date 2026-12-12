@@ -3,7 +3,7 @@
     ObservableUtil (Shared)
     =======================
     Author: Clueless_Dev (1761758398)
-    Updated: 26/12/02
+    Updated: 26/12/11
 
     React to changes in Roblox instances or values supplied by your own
     systems. Change listeners deliver the current value during registration
@@ -34,11 +34,6 @@ export type ISource<T> = {
 export type IObservable<T> = {
 	Value: T,
 	Changed: { Connect: (any, (T, T?) -> ()) -> any },
-}
-
-type CompletionSignal = {
-	Once: ((any, () -> ()) -> { Disconnect: (any) -> () })?,
-	Connect: (any, () -> ()) -> { Disconnect: (any) -> () },
 }
 
 const ObservableUtil = {}
@@ -154,155 +149,6 @@ function ObservableUtil.clicked(detector: ClickDetector, callback: (player: Play
 
 		callback(player, character, humanoid)
 	end)
-end
-
---[=[
-	resumeAfterAll
-	==============
-
-	Register completion listeners, defer function inputs, and play supplied
-	tweens, sounds, and animation tracks. The caller must coroutine.yield()
-	immediately afterward so the final completion can resume it.
-
-	An empty input list never resumes the caller. If an input cannot finish,
-	the caller remains suspended. A custom signal without Once disconnects its
-	listener when it fires; that fallback listener is not included in the returns.
-
-	@return ...any -- Connections and deferred threads by input position. Store
-	    returned handles for teardown; sparse entries retain the legacy unpack
-	    behavior and may omit later handles.
-]=]
-function ObservableUtil.resumeAfterAll(
-	...: RBXScriptSignal | Tween | Sound | AnimationTrack | (
-	) -> ()
-	| CompletionSignal
-)
-	const args = { ... }
-	local count = #args
-	const currentThread = coroutine.running()
-
-	const function tryResume()
-		count -= 1
-		if count == 0 then
-			task.spawn(currentThread)
-		end
-	end
-
-	const connections = {} :: { any }
-
-	for i, v in args do
-		if type(v) == 'function' then
-			continue
-		elseif type(v) == 'table' then
-			const signal = v :: CompletionSignal
-			if signal.Once then
-				connections[i] = signal:Once(tryResume)
-			else
-				local connection
-				connection = signal:Connect(function()
-					(connection :: { Disconnect: (any) -> () }):Disconnect()
-					tryResume()
-				end)
-			end
-		elseif typeof(v) == 'RBXScriptSignal' then
-			connections[i] = (v :: any):Once(tryResume)
-		elseif v:IsA 'Tween' then
-			connections[i] = v.Completed:Once(tryResume)
-		elseif v:IsA 'Sound' then
-			connections[i] = v.Ended:Once(tryResume)
-		elseif v:IsA 'AnimationTrack' then
-			connections[i] = v.Ended:Once(tryResume)
-		else
-			connections[i] = (v :: any):Once(tryResume)
-		end
-	end
-
-	for i, v in args do
-		if type(v) == 'table' or typeof(v) == 'RBXScriptSignal' then
-			continue
-		elseif type(v) == 'function' then
-			connections[i] = task.defer(function()
-				v()
-				tryResume()
-			end)
-		else
-			(v :: any):Play()
-		end
-	end
-
-	return table.unpack(connections)
-end
-
---[=[
-	resumeAfterFirst
-	================
-
-	Register completion listeners, defer function inputs, and play supplied
-	tweens, sounds, and animation tracks. The caller must coroutine.yield()
-	immediately after registration.
-
-	The legacy implementation leaves the other inputs active. Later completions
-	can attempt to resume the same thread again. A custom signal without Once
-	disconnects on firing, but its fallback listener is not returned.
-
-	@return ...any -- Connections and deferred threads by input position. The
-	    caller owns returned handles; sparse returns may omit later handles.
-]=]
-function ObservableUtil.resumeAfterFirst(
-	...: RBXScriptSignal | Tween | Sound | AnimationTrack | (
-	) -> ()
-	| CompletionSignal
-)
-	const args = { ... }
-
-	const currentThread = coroutine.running()
-	const function tryResume()
-		task.spawn(currentThread)
-	end
-
-	const connections = {} :: { any }
-
-	for i, v in args do
-		if type(v) == 'function' then
-			continue
-		elseif type(v) == 'table' then
-			const signal = v :: CompletionSignal
-			if signal.Once then
-				connections[i] = signal:Once(tryResume)
-			else
-				local connection
-				connection = signal:Connect(function()
-					(connection :: { Disconnect: (any) -> () }):Disconnect()
-					tryResume()
-				end)
-			end
-		elseif typeof(v) == 'RBXScriptSignal' then
-			connections[i] = (v :: any):Once(tryResume)
-		elseif v:IsA 'Tween' then
-			connections[i] = v.Completed:Once(tryResume)
-		elseif v:IsA 'Sound' then
-			connections[i] = v.Ended:Once(tryResume)
-		elseif v:IsA 'AnimationTrack' then
-			connections[i] = v.Ended:Once(tryResume)
-		else
-			connections[i] = (v :: any):Once(tryResume)
-		end
-	end
-
-	for i, v in args do
-		if type(v) == 'table' or typeof(v) == 'RBXScriptSignal' then
-			continue
-		elseif type(v) == 'function' then
-			connections[i] = task.defer(function()
-				v()
-				tryResume()
-			end)
-		else
-			(v :: any):Play()
-		end
-	end
-
-	return table.unpack(connections)
 end
 
 --[=[
