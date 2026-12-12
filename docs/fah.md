@@ -60,17 +60,42 @@ requiring `Devkit` so the boards and labels go away too. To rule out
 any initial replication, move `Assets` into `ServerStorage` before
 publishing and skip that line. The same loop works either way.
 
-## All I wanted was a crate
+## Asset replication
 
-When the shop needs a preview, the server calls
-`Devkit.FAH.replicateAsset("StaggeredCrateStack")`. That puts one
-template in `ReplicatedStorage.__AssetPool__` for **everyone on the
-server**. Calling it again reuses the same template.
+We've registered ten islands and a stack of crates. Open
+`ReplicatedStorage.__AssetPool__` and count how many of them are in
+there.
 
-I use [Zap](zap.md) to send the ID back to whoever clicked Preview.
-Their controller calls `Devkit.FAH.clonePrefab("StaggeredCrateStack")`
-to make a local copy. This waits up to ten seconds for the template
-and returns `nil` on timeout. It won't request the asset for you.
+Zero.
+
+Say you click **Preview** on the crates. Once the shop approves the
+request, the server makes the model available and sends you its ID
+over [Zap](zap.md).
+
+```lua
+const assetId = "StaggeredCrateStack"
+assert(Devkit.FAH.replicateAsset(assetId), `[CratePreview] Missing {assetId}`)
+Network.PreviewReady.Fire(player, assetId)
+```
+
+`replicateAsset` copies the template into `ReplicatedStorage.__AssetPool__`
+the first time you call it. After that it reuses the same copy. All ten
+islands stay in `ServerStorage`.
+
+Your controller can now make a local copy in the `PreviewReady` callback.
+
+```lua
+const preview = Devkit.FAH.clonePrefab(assetId)
+assert(preview and preview:IsA("Model"), `[CratePreview] Expected model {assetId}`)
+```
+
+If you and I are in the same server, **we both get the template**.
+Only you get the message to show the preview. When you close it, you
+can destroy your copy. The template stays put for the next player.
+
+The message can arrive before the model. `clonePrefab` waits up to
+ten seconds for the template and returns `nil` on timeout. Calling it
+on the client won't request the asset for you.
 
 <details>
 <summary>Try the crate preview in Studio</summary>
