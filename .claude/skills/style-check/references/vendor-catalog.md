@@ -253,17 +253,33 @@ Weighted random selection from a table. Use for loot tables, random event pools,
 
 ---
 
-## View (Utils)
-**Path:** `ReplicatedStorage.Utils.View`
+## View (Client)
+**Path:** `ReplicatedStorage.Devkit.View`
 
-ViewController pattern for UI components. Wraps a Roblox UI instance with `mount`/`dismount` lifecycle and a `bin` for connection cleanup. Use for any UI component that needs structured setup and teardown. `View.new(name, { instance, onMount, onDismount })`.
+`Devkit.View.new(root, { onOpen = ..., onClose = ... })` starts a GuiObject hidden or a ScreenGui disabled. Both hooks are optional. Type their arguments after the bin to tell Luau what `open` and `close` accept.
+
+Keep permanent connections in `view.bin`. Each `onOpen` gets a fresh bin that empties when closing starts. Keep exit tweens in the `onClose` bin and wait for completion inside the hook. Reopening cancels the fade.
+
+`view.state.Observe(callback)` reports Closed, Opening, Open and Closing. Use `view.destroy()` to stop immediately. The caller owns the root. For a custom command, extend the returned controller without losing its inferred arguments:
+
+```lua
+const view = Devkit.View.new(shopFrame, {
+    onOpen = function(bin, category: string)
+        showCategory(category)
+    end,
+})
+const Shop = view :: typeof(view) & { selectItem: (itemId: number) -> () }
+function Shop.selectItem(itemId: number)
+    showDetails(itemId)
+end
+```
 
 ---
 
 ## FadeInFadeOut (Utils)
 **Path:** `ReplicatedStorage.Utils.FadeInFadeOut`
 
-Fades UI elements or parts in and out. Use instead of manual `TweenService` opacity animations on UI or transparency on parts.
+Call `FadeInFadeOut.open()` to cover the screen during loading. Call `close()` to fade back into the game. Opening during the fade reuses the same screen.
 
 ---
 

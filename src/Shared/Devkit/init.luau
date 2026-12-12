@@ -29,6 +29,7 @@ const TextPlus = require(script.TextPlus)
 const Tween = require(script.Tween)
 const Typewriter = require(script.Typewriter)
 const UICutout = require(script.UICutout)
+const View = require(script.View)
 const WeightedTableUtil = require(script.WeightedTableUtil)
 
 export type RCleanupBin = CleanupUtil.RCleanupBin
@@ -132,6 +133,9 @@ export type Querier = SpatialQueryUtil.Querier
 export type Zone = SpatialQueryUtil.Zone
 export type TypewriterParams = Typewriter.TypewriterParams
 export type UICutoutParams = UICutout.UICutoutParams
+export type ViewState = View.ViewState
+export type ViewParams<O... = (), C... = ()> = View.ViewParams<O..., C...>
+export type IView<O... = (), C... = ()> = View.IView<O..., C...>
 
 export type QueryRow = FAH.QueryRow
 export type QueryResult = FAH.QueryResult
@@ -189,6 +193,7 @@ const Devkit = {
 
 if RunService:IsClient() then
     Devkit.UICutout = UICutout
+    Devkit.View = View
 
     --[=[
         @client

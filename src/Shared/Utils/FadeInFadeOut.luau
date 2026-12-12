@@ -1,68 +1,49 @@
 --!strict
-
 --[[
-	FadeInFadeOut
-	=============
+    FadeInFadeOut (Client)
+    ======================
+    Author: Clueless_Dev (1761758398)
+    Updated: 26/12/12
 
-	One-shot black-screen component for the initial load transition.
-	Mount immediately on client start → dismount after server is ready.
-
-	onMount  — covers the screen with a black Frame
-	onDismount — fades BackgroundTransparency to 1 over FADE_DURATION, then destroys
+    Call open() to cover the screen while the game loads. Call close()
+    when the player can see the world. Opening during the fade restores
+    the same black frame and stops the previous fade.
 ]]
 
-local Players           = game:GetService('Players')
-local ReplicatedStorage = game:GetService('ReplicatedStorage')
+const Players = game:GetService("Players")
+const ReplicatedStorage = game:GetService("ReplicatedStorage")
+const View = require(ReplicatedStorage.Devkit.View)
+const Tween = require(ReplicatedStorage.Devkit.Tween)
 
-local View        = require(ReplicatedStorage.Vendor.View)
-const Tween       = require(ReplicatedStorage.Devkit.Tween)
+const FADE_DURATION = 0.5
+const gui = Instance.new("ScreenGui")
+gui.Name = "FadeInFadeOut"
+gui.DisplayOrder = 999
+gui.ResetOnSpawn = false
+gui.ScreenInsets = Enum.ScreenInsets.None
 
-local FADE_DURATION = 0.5
+const frame = Instance.new("Frame")
+frame.Name = "Background"
+frame.Size = UDim2.fromScale(1, 1)
+frame.BackgroundColor3 = Color3.new(0, 0, 0)
+frame.BorderSizePixel = 0
+frame.Parent = gui
 
--- Held outside the component so cleanup() cannot destroy it before the tween finishes
-local activeGui: ScreenGui? = nil
-
-local FadeInFadeOut = View.new('FadeInFadeOut', {
-
-	onMount = function(_self: View.BaseViewController)
-		local gui        = Instance.new('ScreenGui')
-		gui.Name         = 'FadeInFadeOut'
-		gui.DisplayOrder = 999
-		gui.ResetOnSpawn = false
-		gui.IgnoreGuiInset = true
-
-		local frame                    = Instance.new('Frame')
-		frame.Name                     = 'Background'
-		frame.Size                     = UDim2.fromScale(1, 1)
-		frame.BackgroundColor3         = Color3.new(0, 0, 0)
-		frame.BackgroundTransparency   = 0
-		frame.BorderSizePixel          = 0
-		frame.Parent                   = gui
-
-		gui.Parent = Players.LocalPlayer:WaitForChild('PlayerGui')
-		activeGui  = gui
-	end,
-
-	onDismount = function(_self: View.BaseViewController)
-		local gui = activeGui
-		activeGui = nil
-		if not gui then return end
-
-		local frame = gui:FindFirstChild('Background') :: Frame?
-		if not frame then
-			gui:Destroy()
-			return
-		end
-
-		const tween = Tween.create(frame, { BackgroundTransparency = 1 }, { Time = FADE_DURATION })
-		tween.Completed:Once(function()
-			tween:Destroy()
-			gui:Destroy()
-		end)
-		tween:Play()
-	end,
-}) :: View.ViewController<{ FADE_DURATION: number }>
+const FadeInFadeOut = View.new(gui, {
+    onOpen = function()
+        frame.BackgroundTransparency = 0
+        gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+    end,
+    onClose = function(bin)
+        const fade = Tween.create(frame, { BackgroundTransparency = 1 }, { Time = FADE_DURATION })
+        bin.fade = fade
+        fade:Play()
+        fade.Completed:Wait()
+        gui.Parent = nil
+    end,
+}) :: View.IView & { FADE_DURATION: number }
 
 FadeInFadeOut.FADE_DURATION = FADE_DURATION
+FadeInFadeOut.bin.gui = gui
 
 return FadeInFadeOut
