@@ -238,9 +238,11 @@ CleanupUtil.empty(rootBin)
 - Use `StateMachine` for modeful gameplay lifecycle, such as player state, mob movement, item pickup/grab modes, game cycle, and UI drag modes.
 - Do not force simple stat math, config lookup, validation, or pure transforms into state machines.
 - Prefer attributes or ValueObjects for automatically replicated primitive state.
-- Prefer `Replicas` for streams of complex data, especially tables or larger read models.
-- Use `Replicas` when primitive state needs more control than attributes or ValueObjects provide.
-- Use `Relay` for client/server requests, script to script signals, and invocations. Server code owns authoritative writes and validation.
+- Use Zap for gameplay requests, replies, and events between client and server. Keep one `Network.zap` next to `Service/init.luau` and `Controller/init.luau`. Both entry points use `const Network = require(script.Network)`. See [DiceExample](src/Game/README.md#networking-with-zap).
+- Run `Zap.bat` after schema changes or feature moves. Commit both generated `Network.luau` files with the schema and callers. Never edit or reformat compiler output. Verify it with `Zap.bat -Check`.
+- Register listeners in `onInit`. Use `onReady` for initial requests. Server startup doesn't imply a client is listening. Validate permissions, cooldowns and game rules on the server.
+- Disabling a networked Service skips its paired Controller on the client. Keep `Network` reserved for the generated modules in these entry points.
+- Use `Devkit.NamedSignal` for local events and `Devkit.ObservableValue` for local reactive values. For complex replicated state, define how late joiners receive the initial state and subsequent changes.
 
 ## Don'ts
 

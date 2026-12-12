@@ -22,6 +22,15 @@ const services = Devkit.getFeatureModules(source, "Service")
 const clientGame = source:Clone()
 for _, child in clientGame:GetDescendants() do
     if child.Name == "Service" then
+        -- Zap creates the remotes when the service requires its Network.
+        -- Skip its client too, or the client could wait for them forever.
+        const feature = child.Parent
+        if feature and feature:IsA("Folder") and child:GetAttribute("Enabled") == false then
+            const controller = feature:FindFirstChild("Controller")
+            if controller and child:FindFirstChild("Network") and controller:FindFirstChild("Network") then
+                controller:SetAttribute("Enabled", false)
+            end
+        end
         child:Destroy()
     elseif child:IsA("BaseScript") then
         error(`[Bootstrap] {child:GetFullName()} must be a ModuleScript`)

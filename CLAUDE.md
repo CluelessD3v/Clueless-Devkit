@@ -277,13 +277,13 @@ The server starts services in `ServerStorage.Game` and publishes a copy without 
 
 Central registry for all static identifiers. Always use `Constants.tags.*`, `Constants.attributes.*`, `Constants.matchState.*`, and `Constants.roundState.*` — never hardcode these strings.
 
-### `Relays`
+### Networking
 
-Global registry of every `Relay` wire in the game. A `Relay` unifies `RemoteEvent`, `RemoteFunction`, and a local signal behind one API (`Fire`, `FireLocally`, `Connect`, `Once`, `Wait`, `Invoke`). All wires are declared here; never instantiate a `Relay` inline inside a module.
+Use [Zap](src/Game/README.md#networking-with-zap) for feature messages. Edit `Network.zap` and run `Zap.bat`. Commit the generated `Network.luau` files under both entry points. Require `script.Network` directly from each. Register callbacks in `onInit` and send the first requests from the controller's `onReady`. For local events, use `Devkit.NamedSignal`.
 
 ### Data layer
 
-If you're using `PlayerDataService` with `ProfileStore`, fire `Relays.playerData.profileLoaded` after loading the profile, run the services' `initPlayer` callbacks, then tag the player with `Constants.tags.initializedPlayer`. Controllers that use profile data should wait for that tag. Bootstrap doesn't wait for per-player setup.
+Server startup doesn't guarantee a player's profile is ready. If the client needs initial data, have it request the snapshot once its listeners are connected. The server checks that the profile is loaded and only sends the fields the player should see.
 
 ---
 
@@ -315,7 +315,7 @@ from wrong turns", not "here is the algorithm".
 
 - **Description** is player/designer framing. Never mention specific functions, modules, or APIs here.
 - **Acceptance Criteria** are observable outcomes, not implementation steps. If a checkbox mentions a function name it belongs in Implementation Guidelines instead.
-- **Implementation Guidelines** is the only section where code, module names, relay names, patterns, and API choices belong. Always optional — omit the section header entirely when empty rather than leaving it blank.
+- **Implementation Guidelines** is the only section where code, module names, event names, patterns, and API choices belong. Always optional — omit the section header entirely when empty rather than leaving it blank.
 - When editing an existing issue to add this structure, preserve the original intent of the description verbatim; only reformat, never reinterpret.
 
 ### Closing notes

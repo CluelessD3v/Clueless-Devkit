@@ -370,74 +370,33 @@ end)
 
 `GameState` is in `ReplicatedStorage`, so its attributes replicate to all clients automatically — the client reacts to `RoundState` the same way the server does, no extra networking needed.
 
-For **momentary notifications with a payload**, attributes are the wrong tool — they model persistent state, not one-shot events. A `ReplicatedEvent` handles these: the server fires it once, all connected clients receive it.
+When a player gets eliminated, the client needs the event once for its feed. Put that message in `Rounds/Network.zap`:
 
-```lua
--- RoundClient.luau
---!strict
---[[
-    RoundClient (Client)
-    ====================
-    Author: Clueless_Dev (1761758398)
-    Updated: 25/03/26
-
-    Reacts to server-driven round state and to elimination events.
-]]
-local ReplicatedStorage = game:GetService('ReplicatedStorage')
-local StateMachine      = require(ReplicatedStorage.Devkit.StateMachine)
-local ReplicatedEvent   = require(ReplicatedStorage.Vendor.ReplicatedEvent)
-
-local GameState = ReplicatedStorage:WaitForChild('GameState')
-
--- =================
--- Round State Reactions
--- =================
--- GameState attributes replicate automatically — no extra networking needed
-do
-    StateMachine.attributeChanged(GameState, 'RoundState', function(bin, state: string)
-        if state == 'lobby' then
-            showLobbyUI()
-        elseif state == 'match' then
-            showMatchHUD()
-        elseif state == 'matchEnd' then
-            showResultsScreen()
-        end
-    end)
-end
-
--- =================
--- Elimination Feed
--- =================
--- A momentary event with a payload (who was eliminated, by whom) — not representable
--- as an attribute. ReplicatedEvent broadcasts it to all clients once.
-local playerEliminated = ReplicatedEvent.new('playerEliminated')
-
-do
-    playerEliminated:Connect(function(eliminated: Player, killer: Player?)
-        showEliminationBanner(eliminated, killer)
-    end)
-end
-
-return true
+```text
+event Eliminated = {
+    from: Server,
+    type: Reliable,
+    call: SingleAsync,
+    data: (PlayerName: string.utf8, KillerName: string.utf8?),
+}
 ```
 
-On the server:
+Run `Zap.bat`. From `Rounds/Service/init.luau`, send the result once the server has confirmed the elimination:
 
 ```lua
--- RoundCycle.luau
-local playerEliminated = ReplicatedEvent.new('playerEliminated')
+const Network = require(script.Network)
 
-local function eliminatePlayer(player: Player, killer: Player?)
-    player:SetAttribute('Health', 0)
-    playerEliminated:Fire(player, killer)
+const function eliminatePlayer(player: Player, killer: Player?)
+    player:SetAttribute("Health", 0)
+    Network.Eliminated.FireAll(player.Name, if killer then killer.Name else nil)
 end
 ```
+
+In `Rounds/Controller/init.luau`, call `Network.Eliminated.SetCallback(showEliminationBanner)` in `onInit`. The banner receives the two names. A player joining later can read the current health without replaying the entire feed. See [DiceExample](../src/Game/README.md#networking-with-zap) for a full round trip.
 
 ## Registry
 
-`RoundCycle` and `RoundClient` both call `ReplicatedEvent.new('playerEliminated')` independently. This works — `ReplicatedEvent` resolves by name — but `'playerEliminated'`, `'RoundState'`, `'Health'`, `'Score'`, and `'Hazard'` are now magic strings duplicated across files.
-
-`Registry` is the single shared module that owns all of them. It declares every attribute name, tag, and `ReplicatedEvent` instance in one place. Any module requiring `Registry` gets the same objects — no duplication, no circular dependencies.
+Keep shared attribute names and tags together when several modules use them. Zap already names the feature's messages.
 
 ```lua
 -- Registry.luau  (ReplicatedStorage)
@@ -445,10 +404,9 @@ end
 --[[
     Registry
     ========
-    Single source of truth for all shared string constants and event objects.
-    Require this instead of hardcoding attribute names, tags, or event names.
+    Shared attribute names and tags.
+    Require this instead of hardcoding attribute names and tags.
 ]]
-local ReplicatedEvent = require(script.Parent.Vendor.ReplicatedEvent)
 
 local Registry = {
     attributes = {
@@ -466,45 +424,12 @@ local Registry = {
     tags = {
         hazard = 'Hazard',
     },
-    events = {
-        round = {
-            playerEliminated = ReplicatedEvent.new('playerEliminated'),
-        },
-    },
 }
 
 return Registry
 ```
 
-Both sides now require `Registry` — the string `'playerEliminated'` exists in exactly one place, and neither module depends on the other:
-
-```lua
--- RoundCycle.luau  (updated)
-local Registry = require(ReplicatedStorage.Registry)
-
-local function eliminatePlayer(player: Player, killer: Player?)
-    player:SetAttribute(Registry.attributes.player.health, 0)
-    Registry.events.round.playerEliminated:Fire(player, killer)
-end
-
-for _, hazard in CollectionService:GetTagged(Registry.tags.hazard) do end
-```
-
-```lua
--- RoundClient.luau  (updated)
-local Registry = require(ReplicatedStorage.Registry)
-
-StateMachine.attributeChanged(GameState, Registry.attributes.round.state, function(bin, state: string)
-    if state == 'lobby' then showLobbyUI()
-    elseif state == 'match' then showMatchHUD()
-    elseif state == 'matchEnd' then showResultsScreen()
-    end
-end)
-
-Registry.events.round.playerEliminated:Connect(function(eliminated: Player, killer: Player?)
-    showEliminationBanner(eliminated, killer)
-end)
-```
+Use `Registry.attributes.round.state` when reading or writing the round state on either side.
 
 ---
 
@@ -523,7 +448,7 @@ Key utilities in `src/Shared/Devkit/` and `src/Shared/Vendor/`:
 | **ObservableUtil** | Devkit subscriptions and scoped observers. Covered in [ObservableUtil](#observableutil). |
 | **ResumeAfter** | Wait for one input with `first` or every input with `all`. Save the returned bin, then call `coroutine.yield()` on the next line. |
 | **CleanupUtil** | Devkit bin cleanup and nested ownership. Covered in [Bin pattern](#bin-pattern). |
-| **ReplicatedEvent** | Unified `RemoteEvent`/`BindableEvent`/`RemoteFunction` wrapper. Covered in [Replication](#replication). |
+| **Zap** | Generate typed client and server messages for a feature. See [Replication](#replication). |
 | **SpatialQueryUtil** | Stateful zone queries that fire `entered`/`exited` signals automatically. |
 
 ---

@@ -140,10 +140,10 @@ Functional table utilities: `merge`, `mergeKeys`, `map`, `filter`, `filterKeys`,
 
 ---
 
-## Relay
-**Path:** `ReplicatedStorage.Vendor.Relay`
+## Zap
+**Example:** [DiceExample](../../../../src/Game/README.md#networking-with-zap)
 
-Unified networking wrapper that combines `RemoteEvent`, `RemoteFunction`, and a local `BindableSignal` into one object. Always use `:` method syntax — never `.`. Server fires: `wire:Fire()`, `wire:FireSome(players, ...)`, `wire:FireExcept(players, ...)`. Client invokes: `wire:Invoke(...)`. Server handles: `wire:OnInvoke(handler)`. Listening (any context): `wire:Connect(handler)`, `wire:Once(handler)`, `wire:Wait()`. All wires are declared in `Relays.luau` — never instantiate a `Relay` inline inside a module unless authorized.
+Write the messages in the feature's `Network.zap`. Run `Zap.bat` to generate the two `Network.luau` children. A Service and its Controller both call `require(script.Network)`. Use the generated methods directly. Bind callbacks in `onInit`; put a disconnect function in a cleanup bin if the listener ends before the session.
 
 ---
 
@@ -159,7 +159,7 @@ Create a value with `const health = Devkit.ObservableValue.new(100)`. Assigning 
 ## NamedSignal
 **Path:** `ReplicatedStorage.Devkit.NamedSignal`
 
-Creates local signals whose callback parameters can be named through function types. ObservableValue, StateMachine, and Relay use it internally. Store returned connections in a cleanup bin, and destroy the signal when its owner is done.
+Creates local signals whose callback parameters can be named through function types. ObservableValue and StateMachine use it internally. Store returned connections in a cleanup bin, and destroy the signal when its owner is done.
 
 ---
 
