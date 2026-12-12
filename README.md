@@ -17,14 +17,50 @@ Anything you use elsewhere, like the inventory, has a folder of its
 own. If another feature opens the shop, you'll still have to remove
 that call.
 
+## What does that look like?
+
+Let's give the shop something to sell. If we were making a game where
+you buy furniture and decorate your house, here's how I'd lay out the
+shop, the inventory and the placement system in Studio.
+
+<table>
+  <thead>
+    <tr>
+      <th align="left">What we work on</th>
+      <th align="left">What the client gets</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td valign="top"><img src="docs/assets/game-server.png" alt="ServerStorage.Game in Studio with Inventory, ItemPlacement and Shop expanded. Shop contains Catalogue, Controller and Service. GrantItem and the server Network are children of Service."></td>
+      <td valign="top"><img src="docs/assets/game-client.png" alt="ReplicatedStorage.Game in Studio with the same features. The services and their children are gone. Shop still has Catalogue, Controller and the controller's Network."></td>
+    </tr>
+  </tbody>
+</table>
+
+You only write the one on the left. Rojo puts `src/Game` in
+`ServerStorage`. When the server starts, the [bootloader](docs/bootloader.md)
+makes a copy, removes **every `Service` and its children** from that
+copy, then puts it in `ReplicatedStorage`.
+
+Have a look at `Shop`. Both sides need the `Catalogue` to know what a
+chair costs. Only the server needs `GrantItem`, so it lives under
+`Service`. Each side has its own `Network` module. We'll get to those
+when we cover [Zap](docs/zap.md).
+
+You can also have features within features. `Fences` has its own
+`Service` and `Controller` under `ItemPlacement`.
+
+I trust you know what to do if you ever want to get rid of the fences.
+
 ## How do I use it?
 
-Make a folder under [`src/Game`](src/Game). Give it a `Service` for the
-server, a `Controller` for the client, or both. They're ordinary
-ModuleScripts. The [bootloader](docs/bootloader.md) finds them for you.
+Let's build the shop. A feature can have a `Service` for the server,
+a `Controller` for the client, or both. They're ordinary ModuleScripts.
 
-Let's sell some furniture. For now all we want to do is display the price
-of a chair. Make a `Shop` folder and put this in `Shop/Catalogue.luau`.
+For now all we want to do is display the price of a chair, so we can
+leave the service out. Make a `Shop` folder under [`src/Game`](src/Game)
+and put this in `Shop/Catalogue.luau`.
 
 ```lua
 --!strict
@@ -67,11 +103,8 @@ We've moved `Controller.luau` to `Controller/init.luau` so it can have
 a generated `Network` child. Rojo still gives us a ModuleScript named
 `Controller`. The path to `Catalogue` stays exactly the same.
 
-Do the same for `Service` and we can put `GrantItem` under it.
-The service can now call `require(script.GrantItem)`.
-
-**Only `Service` and its descendants stay private.** Put `GrantItem.luau`
-beside `Service` and you've sent it to everyone. Calling it
+The service can now call `require(script.GrantItem)`. Put `GrantItem.luau`
+**beside** `Service` and you've sent it to everyone. Calling it
 `GrantItemServer.luau` won't help.
 
 ## How does this compare to a Service/Controller framework?
