@@ -218,6 +218,7 @@ export type SignalMutation = {
 }
 
 export type InternalSignal = Signal & {
+	_onActivity: ((active: boolean) -> ())?,
 	_head: InternalConnection?,
 	_tail: InternalConnection?,
 	_firing: true?,

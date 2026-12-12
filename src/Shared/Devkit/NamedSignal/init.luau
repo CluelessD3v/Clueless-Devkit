@@ -182,6 +182,9 @@ const function linkConnection(connection: InternalConnection, signal: InternalSi
 	end
 
 	signal._tail = connection
+	if not tail and signal._onActivity then
+		signal._onActivity(true)
+	end
 end
 
 --[[
@@ -204,6 +207,9 @@ const function unlinkConnection(connection: InternalConnection, signal: Internal
 		nxt._prev = prv
 	else -- This was the last link in the list, set to previous
 		signal._tail = prv
+	end
+	if not signal._head and signal._onActivity then
+		signal._onActivity(false)
 	end
 end
 
@@ -293,10 +299,18 @@ const function baseDisconnectAllRemoveNext(signal: InternalSignal): ()
 	end
 end
 
-const function disconnectAll(signal: InternalSignal): ()
-	baseDisconnectAll(signal)
+const function clearListeners(signal: InternalSignal): ()
+	const wasActive = signal._head ~= nil
 	signal._head = nil
 	signal._tail = nil
+	if wasActive and signal._onActivity then
+		signal._onActivity(false)
+	end
+end
+
+const function disconnectAll(signal: InternalSignal): ()
+	baseDisconnectAll(signal)
+	clearListeners(signal)
 end
 
 function Signal.DisconnectAll(self: InternalSignal): ()
@@ -312,13 +326,12 @@ end
 
 function Signal.DisconnectAllNow(self: InternalSignal): ()
 	baseDisconnectAllRemoveNext(self)
-	self._head = nil
-	self._tail = nil	
+	clearListeners(self)
 end
 
 const function destroy(signal: InternalSignal): ()
 	cancelAllMutations(signal)
-	baseDisconnectAll(signal)
+	disconnectAll(signal)
 
 	table.clear(signal)
 	setmetatable(signal, nil)
@@ -337,7 +350,7 @@ end
 
 function Signal.DestroyNow(self: InternalSignal): ()
 	cancelAllMutations(self)
-	baseDisconnectAllRemoveNext(self)
+	self:DisconnectAllNow()
 
 	table.clear(self)
 	setmetatable(self, nil)
@@ -373,6 +386,9 @@ const function newLinkedConnection(signal: InternalSignal, func: (...any) -> ())
 	end
 
 	signal._tail = connection
+	if not tail and signal._onActivity then
+		signal._onActivity(true)
+	end
 	return connection
 end
 
@@ -527,6 +543,23 @@ function NamedSignal.new<Signature>(): (Signal<Signature>)
 	return setmetatable({
 		_mutations = {},
 	}, Signal) :: any
+end
+
+--[=[
+	@private
+
+	onActivity
+	==========
+
+	A producer such as Stat only needs to refresh the display while
+	someone's watching. Attach this once before handing out the signal.
+	The callback runs inline on the first connection and last disconnect.
+	It must not yield, fire the signal or change its listeners.
+]=]
+function NamedSignal.onActivity<Signature>(signal: Signal<Signature>, callback: (active: boolean) -> ())
+	const source = signal :: InternalSignal
+	assert(not source._head and not source._onActivity, "[NamedSignal.onActivity] expected a fresh signal")
+	source._onActivity = callback
 end
 
 return NamedSignal
