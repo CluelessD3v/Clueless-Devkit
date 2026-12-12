@@ -186,6 +186,25 @@ const Devkit = {
 }
 
 if RunService:IsClient() then
+    --[=[
+        @client
+
+        Prisma
+        ======
+
+        Use Prisma.Emit for a single burst or Prisma.newEmitter for
+        something that lasts, like dust behind a moving cart.
+
+        Keep the cleanup function in your bin. The emitter itself is a
+        table, so CleanupUtil would treat it as another bin.
+
+            const emitter = Devkit.Prisma.newEmitter({ Adornee = cart, Rate = 10 })
+            bin.dust = function()
+                emitter:Destroy()
+            end
+    ]=]
+    Devkit.Prisma = require(script.Prisma)
+
     const UserInputService = game:GetService("UserInputService")
     const preferredInput = Observable.new(UserInputService.PreferredInput, true)
 
