@@ -1,4 +1,6 @@
-# Game
+# Working on a feature
+
+[Overview](../../README.md) · [The bootloader](../../docs/bootloader.md) · [Networking with Zap](../../docs/zap.md)
 
 Put everything a feature needs in one folder. Say you're placing fences.
 The client needs to work out where to draw the preview, and the server
@@ -27,10 +29,9 @@ their own. Either entry point can be omitted.
 
 ## Startup
 
-Devkit requires each entry point and waits for its `onInit(flags)` before
-moving on. After the last one, it starts each `onReady(flags)` in its own
-thread. These hooks are optional. If a service fails to load or initialize,
-the server doesn't publish the client copy.
+The [bootloader](../../docs/bootloader.md) waits for each `onInit`
+before loading the next module. Once they've all initialized, it starts
+each `onReady` in its own thread.
 
 Usually the order doesn't matter. If ItemPlacement needs Plots to finish
 `onInit` first, give `Plots/Service.luau` a numeric `Order` attribute of
@@ -77,7 +78,7 @@ return Wallet
 Every service gets the same live `profile.Data` table. If you keep a
 separate balance until the player leaves, an autosave can miss whole
 purchases. Write changes to the table as they happen. After yielding,
-look up the data again: `getData(player)` returns nil before loading
+look up the data again. `getData(player)` returns nil before loading
 and after release.
 
 A service can take a third argument, `bin: Devkit.RCleanupBin`. Each
@@ -106,8 +107,8 @@ end
 return Wallet
 ```
 
-This is one snapshot, not a subscription. In the wallet example, the
-HUD can watch the `Coins` attribute for changes. To include another
+The snapshot gives you the starting balance. In the wallet example,
+the HUD can watch the `Coins` attribute for changes. To include another
 field at startup, update [Network.zap](PlayerData/Network.zap), run
 `Zap.bat`, and update the sender and receiver. Adding a field to the
 server template alone keeps it private.
@@ -169,40 +170,19 @@ service to keep the effect local. The camera works either way.
 
 ## Networking with Zap
 
-Say you want to roll a die. The client asks to roll, the server picks a
-number, and only the player who asked sees the result. Those are two
-messages. You describe both in [Network.zap](DiceExample/Network.zap).
-
-To try it, change `Enabled` to `true` in
-[DiceExample/Service/init.meta.json](DiceExample/Service/init.meta.json)
-and start Play. Look for `[DiceExample] You rolled a 4.` in the client
-output. Your number may vary. The generated code is checked in, so you
-can do this without installing Zap. Delete the whole `DiceExample`
-folder when you're done with the example.
+For a working example, [roll a die in Studio](../../README.md#try-it-in-studio)
+and [follow the request and reply](../../docs/zap.md). If you're adding
+your own feature, first work out what the other side actually needs to
+know. In our fence example the client can send a placement request.
+The server can check the plot, charge the player and place the fence.
+Everyone else will see the fence once it's in Workspace.
 
 ### Where the messages go
 
-Both entry points start with `const Network = require(script.Network)`.
-Each requires its own child. Here's what happens on the first roll:
-
-1. The [Service](DiceExample/Service/init.luau) loads the server module.
-   Zap creates the remotes under `ReplicatedStorage.GameNetwork`. In
-   `onInit`, the service registers `Network.Roll.SetCallback`.
-2. The server publishes the client copy of Game. The
-   [Controller](DiceExample/Controller/init.luau) binds
-   `Network.Rolled.SetCallback` in `onInit`, then calls
-   `Network.Roll.Fire()` in `onReady`.
-3. Zap passes the sender to the server callback. The server rolls and
-   calls `Network.Rolled.Fire(player, face)`. The client prints the result.
-
-A server's `onReady` can run before any client has loaded. If players need
-an initial inventory, for example, let each client request it after binding
-its listeners. A player who joins later still gets their inventory.
-
-Zap checks the shape of a message. The service still decides whether the
-player can roll, what it costs and when they can roll again. For events
-on the same side use `Devkit.NamedSignal`. For a local value that changes
-over time use `Devkit.ObservableValue`.
+Keep the placement request and its reply in `ItemPlacement/Network.zap`.
+If you only need to tell another module on the same side, use
+`Devkit.NamedSignal` for an event or `Devkit.ObservableValue` for a local
+value you want to watch.
 
 ### Add a networked feature
 
@@ -216,10 +196,13 @@ over time use `Devkit.ObservableValue`.
 3. Define the [events](https://zap.redblox.dev/config/events) or
    [functions](https://zap.redblox.dev/config/functions) in your schema.
    Double-click [Zap.bat](../../Zap.bat) to generate `Service/Network.luau`
-   and `Controller/Network.luau`. Keep both files alongside the schema
-   and commit all three with the code that uses them.
+   and `Controller/Network.luau`.
+4. In both entry points, use `const Network = require(script.Network)`.
+   Bind listeners in `onInit` and send the first request from the
+   controller's `onReady`. Commit both generated files with the schema
+   and the code that uses them.
 
-Use one schema for related messages. A nested feature can have its own:
+A nested feature can have its own schema. For instance,
 `ItemPlacement/Network.zap` and `ItemPlacement/Fences/Network.zap` get
 different remote names from their paths. Leave names and output options
 to the generator. Only the server copy keeps the service's network code.
