@@ -153,6 +153,9 @@ without installing Zap.
    the whole game and what keeps your services off the client.
 2. [Networking with Zap](docs/zap.md) follows one roll from the client
    to the server and back. Then we'll give the die twenty sides.
-3. [Working on a feature](src/Game/README.md) covers nested features,
+3. [Fetch Assets Here](docs/fah.md) shows how I lay out the assets in
+   `Workspace` and use `Devkit.FAH` to preview a stack of crates without
+   replicating ten islands in the process.
+4. [Working on a feature](src/Game/README.md) covers nested features,
    [player data](src/Game/README.md#player-data) and the
    [shoulder camera](src/Game/README.md#looking-over-your-shoulder).

@@ -147,3 +147,5 @@ from the folder path, so run it again if you move the feature.
 Done with the example? You can disable it again or remove
 `src/Game/DiceExample`. The service, the controller and both network
 modules go with it.
+
+[Next, let's use Zap and FAH to preview a model.](fah.md)
