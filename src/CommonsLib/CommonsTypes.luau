@@ -7,8 +7,6 @@ export type BaseR15Rig = Devkit.BaseR15Rig
 export type BaseAssembly = Devkit.BaseAssembly
 export type SoundConfig = Devkit.SoundConfig
 export type MigrationCallback = Devkit.MigrationCallback
-export type ProfileData = Devkit.ProfileData
-export type Profile = Devkit.Profile
-export type Lifecycle<F> = Devkit.Lifecycle<F>
+export type Lifecycle<F, T = unknown> = Devkit.Lifecycle<F, T>
 
 return {}

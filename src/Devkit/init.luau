@@ -21,6 +21,7 @@ const ObservableUtil = require(script.ObservableUtil)
 const ObservableValue = require(script.ObservableValue)
 const PathUtil = require(script.PathUtil)
 const PointingBeam = require(script.PointingBeam)
+const ProfileLoader = require(script.ProfileLoader)
 const RichText = require(script.RichText)
 const SFX = require(script.SFX)
 const SonaSpringUtil = require(script.SonaSpringUtil)
@@ -75,53 +76,35 @@ export type SoundConfig = {
 	volume: number?
 }
 
--- ========================
--- Player Data
--- ========================
+export type MigrationCallback = ProfileLoader.MigrationCallback
+export type ProfileLoaderInfo<T> = ProfileLoader.ProfileLoaderInfo<T>
 
-export type MigrationCallback = (data: {[string]: any}) -> ()
-
-export type ProfileData = {
-	Version             : number,
-	totalTimePlayed     : number,
-	timeSinceLastPlayed : number,
-	coins               : number,
-	bombs               : {[string]: number},
-	cosmeticMaps        : {string},
-	wins                : number,
-	totalKills          : number,
-	matchesPlayed       : number,
-	dailyRewardIndex    : number,
-	lastDailyClaimTime  : number,
-	playtimeRewardIndex : number,
-	shuffleCount        : number,
+-- The game supplies the session implementation. If a session ends
+-- before PlayerRemoving, notify bootstrap so it can release the bins.
+export type IPlayerLoader<T> = {
+    read load: (player: Player, ended: (() -> ())?) -> T?,
+    read unload: (player: Player) -> (),
 }
 
--- Structural subset of the ProfileStore session object — only the fields
--- PlayerDataService actually touches. Avoids depending on ProfileStore's
--- internal types directly.
-export type Profile = {
-	Data         : ProfileData,
-	AddUserId    : (self: Profile, userId: number) -> (),
-	Reconcile    : (self: Profile) -> (),
-	EndSession   : (self: Profile) -> (),
-	OnSessionEnd : RBXScriptSignal,
+export type ClientRequest<T> = (loaded: (data: T) -> ()) -> ()
+
+type PlayerHook<T> = {
+    path: string,
+    run: (player: Player, data: T, bin: RCleanupBin) -> (),
 }
 
+export type Lifecycle<F, T = unknown> = {
+    onInit: ((flags: F) -> ())?,
+    onReady: ((flags: F) -> ())?,
+    onPlayerLoaded: ((player: Player, data: T, bin: RCleanupBin) -> ())?,
+    [string]: any,
+}
 
-
---[=[
-	The shape a bootstrapped module *may* conform to.
-	Both hooks are optional — a module can return literally anything,
-	and the bootstrapper will just skip hooks it doesn't find.
-
-	`F` is the flags type so callers get full autocomplete on `flags`
-	inside their hooks without needing any casts.
-]=]
-export type Lifecycle<F> = {
-	onInit: ((flags: F) -> ())?,
-	onReady: ((flags: F) -> ())?,
-	[string]: any,
+export type ClientLifecycle<F, T> = {
+    onInit: ((flags: F) -> ())?,
+    onReady: ((flags: F) -> ())?,
+    onPlayerLoaded: ((data: T) -> ())?,
+    [string]: any,
 }
 
 export type Connection<Signature = () -> ()> = NamedSignal.Connection<Signature>
@@ -198,6 +181,7 @@ const Devkit = {
     ObservableUtil = ObservableUtil,
     ObservableValue = ObservableValue,
     PathUtil = PathUtil,
+    ProfileLoader = ProfileLoader,
     ResumeAfter = require(script.ResumeAfter),
     RichText = RichText,
     SonaSpringUtil = SonaSpringUtil,
@@ -334,8 +318,8 @@ end
     Every feature uses the same two module names. Keep the full path
     alongside the original error so you can tell which hook failed.
 ]=]
-const function callLifecycleHook<F>(hookName: string, path: string, fn: (flags: F) -> (), flags: F)
-    const ok, err = pcall(fn, flags)
+const function callLifecycleHook<A...>(hookName: string, path: string, fn: (A...) -> (), ...: A...)
+    const ok, err = pcall(fn, ...)
     if not ok then
         const firstLine = tostring(err):match("([^\n]+)") or tostring(err)
         error(`[Bootstrap] {path}.{hookName} failed - {firstLine}`, 0)
@@ -344,6 +328,84 @@ const function callLifecycleHook<F>(hookName: string, path: string, fn: (flags: 
     if hookName == "onReady" then
         print(`{path}.onReady finished`)
     end
+end
+
+--[=[
+    @private
+    @server
+
+    startPlayers
+    ============
+
+    Connecting before enumerating covers players who joined during
+    onInit. Claim each player before load yields, since the join event
+    and the initial scan can both see them.
+]=]
+const function startPlayers<T>(loader: IPlayerLoader<T>, hooks: {PlayerHook<T>})
+    const Players = game:GetService("Players")
+    const active: { [Player]: { RCleanupBin } } = {}
+
+    const function remove(player: Player, ended: boolean?)
+        const bins = active[player]
+        if not bins then
+            return
+        end
+        active[player] = nil
+        if not ended then
+            loader.unload(player)
+        end
+        for _, bin in bins do
+            const ok, err = pcall(CleanupUtil.empty, bin)
+            if not ok then
+                warn(`[Bootstrap] Cleanup failed for {player.UserId}: {err}`)
+            end
+        end
+    end
+
+    const function join(player: Player)
+        if active[player] or player.Parent ~= Players then
+            return
+        end
+        const bins: { RCleanupBin } = {}
+        active[player] = bins
+        const ok, data = pcall(loader.load, player, function()
+            if active[player] == bins then
+                remove(player, true)
+            end
+        end)
+
+        if active[player] ~= bins then
+            return
+        end
+        if not ok or data == nil or player.Parent ~= Players then
+            remove(player)
+            if player.Parent == Players then
+                player:Kick("Your data couldn't be loaded. Please rejoin.")
+            end
+            if not ok then
+                error(`[Bootstrap] Failed to load {player.UserId}: {data}`, 0)
+            end
+            return
+        end
+
+        for _, hook in hooks do
+            if active[player] ~= bins then
+                break
+            end
+            -- A yielding hook must stop on leave. Keep the thread outside
+            -- the bin the feature can empty and reuse on its own.
+            const bin: RCleanupBin = {}
+            const thread = coroutine.create(callLifecycleHook)
+            table.insert(bins, { thread, bin })
+            task.spawn(thread, "onPlayerLoaded", hook.path, hook.run, player, data, bin)
+        end
+    end
+
+    -- These two subscriptions live as long as the server. PlayerRemoving
+    -- also passes a reason; only the loader can signal an ended session.
+    ObservableUtil.player(join, function(player)
+        remove(player)
+    end)
 end
 
 --[=[
@@ -360,15 +422,23 @@ end
     For example, a round loop can wait for players while other modules start.
     If another module needs something at startup, set it up in `onInit`.
 
-    `bootstrap` returns once all `onReady` hooks have started. An error in
-    `require` or `onInit` stops bootstrap. An `onReady` error is reported
-    in that hook's thread and the remaining hooks still start.
+    After starting the hooks, bootstrap starts loading players. Each
+    service gets onPlayerLoaded(player, data, bin) once per session.
+    The services share data, but each owns its bin. Leaving or losing
+    the session stops unfinished hooks and empties those bins.
 
-    @param flags -- Passed unchanged to both hooks.
+    Controllers get onPlayerLoaded(snapshot) once for the local player.
+    Neither side waits for another feature's onReady to finish. A failed
+    require or onInit stops startup; later hooks run independently.
+
+    @param flags -- Passed unchanged to onInit and onReady.
+    @param players -- Optional. Pass the server loader, or a client
+        function that requests a snapshot after listeners are ready.
+        Without it, bootstrap never starts a player lifecycle.
 ]=]
-function Devkit.bootstrap<F>(modules: {ModuleScript}, flags: F)
+function Devkit.bootstrap<F, T>(modules: {ModuleScript}, flags: F, players: (IPlayerLoader<T> | ClientRequest<T>)?)
     const loadModule: (ModuleScript) -> unknown = require
-    const loaded: { { mod: Lifecycle<F>, path: string } } = {}
+    const loaded: { { mod: Lifecycle<F, T>, path: string } } = {}
 
     for _, moduleScript in modules do
         const path = moduleScript:GetFullName()
@@ -379,7 +449,7 @@ function Devkit.bootstrap<F>(modules: {ModuleScript}, flags: F)
 
         const required = loadModule(moduleScript)
         if type(required) == "table" then
-            const mod = required :: Lifecycle<F>
+            const mod = required :: Lifecycle<F, T>
             table.insert(loaded, { mod = mod, path = path })
             if mod.onInit then
                 callLifecycleHook("onInit", path, mod.onInit, flags)
@@ -395,6 +465,36 @@ function Devkit.bootstrap<F>(modules: {ModuleScript}, flags: F)
         end
     end
     print("All onReady hooks started!")
+
+    if not players then
+        return
+    end
+    if type(players) == "function" then
+        assert(RunService:IsClient(), "[Bootstrap] A snapshot request belongs on the client")
+        local received = false
+        players(function(data: T)
+            if received then
+                return
+            end
+            received = true
+            for _, entry in loaded do
+                const controller = (entry.mod :: any) :: ClientLifecycle<F, T>
+                if controller.onPlayerLoaded then
+                    task.spawn(callLifecycleHook, "onPlayerLoaded", entry.path, controller.onPlayerLoaded, data)
+                end
+            end
+        end)
+        return
+    end
+
+    assert(RunService:IsServer(), "[Bootstrap] A player loader belongs on the server")
+    const hooks: { PlayerHook<T> } = {}
+    for _, entry in loaded do
+        if entry.mod.onPlayerLoaded then
+            table.insert(hooks, { path = entry.path, run = entry.mod.onPlayerLoaded })
+        end
+    end
+    startPlayers(players, hooks)
 end
 
 return Devkit

@@ -331,10 +331,10 @@ Generates structured sets of world positions for spawn points and area layouts. 
 
 ---
 
-## ProfileStore
-**Path:** `ReplicatedStorage.Vendor.ProfileStore`
+## ProfileLoader
+**Path:** `ReplicatedStorage.Devkit.ProfileLoader`; public access: `Devkit.ProfileLoader.new(info)` on the server.
 
-Player data persistence. Wraps DataStore with profile locking, session management, and reconciliation. Used exclusively by `PlayerDataService` — do not require it in other modules.
+[PlayerData](../../../../src/Game/README.md#player-data) configures the store, template and migrations. Services receive the live save and their own cleanup bin through `onPlayerLoaded(player, data, bin)`. Use `PlayerData.getData(player)` for later requests. Only the loader opens sessions through `ReplicatedStorage.Vendor.ProfileStore`.
 
 ---
 

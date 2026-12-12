@@ -269,10 +269,12 @@ A module can return anything. Bootstrap calls hooks only on tables that expose t
 
 ### Bootstrapper (`Devkit`)
 
-`Devkit.bootstrap(modules, flags)` — two passes:
+`Devkit.bootstrap(modules, flags, players?)` starts the modules in two passes:
 
 1. **Require + `onInit`**: Bootstrap requires each module in order and waits for its optional `onInit(flags)` to finish. An error here stops bootstrap.
 2. **`onReady`**: Once initialization finishes, bootstrap starts each `onReady(flags)` in its own thread. If one hook yields or errors, the others can still start. When bootstrap returns, some hooks may still be running.
+
+With the optional third argument, services receive `onPlayerLoaded(player, data, bin)` per session and controllers receive `onPlayerLoaded(snapshot)` once for the local player. See [player data](src/Game/README.md#player-data).
 
 The server starts services in `ServerStorage.Game` and publishes a copy without the `Service` branches. The client waits for the complete copy before starting controllers. On each side, `Devkit.getFeatureModules` sorts by numeric `Order` (default 0), then folder path.
 

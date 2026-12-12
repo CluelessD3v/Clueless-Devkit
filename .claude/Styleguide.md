@@ -22,6 +22,8 @@ The game has three server-driven phases — `lobby`, `match`, and `matchEnd` —
 1. **Require and initialize**: Bootstrap requires each module in order and waits for its optional `onInit(flags)` to finish before loading the next module.
 2. **Start the hooks**: After every module has initialized, bootstrap starts each `onReady(flags)` in its own thread and returns without waiting for the hooks to finish.
 
+When a feature needs saved data, use `onPlayerLoaded(player, data, bin)` on the server or `onPlayerLoaded(snapshot)` on the client. See [player data](../src/Game/README.md#player-data).
+
 The [server](../src/Bootstrap/Main.server.luau) and [client](../src/Bootstrap/Main.client.luau) already call `Devkit.bootstrap`. To add the round loop, create `src/Game/Rounds/Service.luau`. Put the UI in `Rounds/Controller.luau`. Both can require `script.Parent.RoundConfig` to read the same settings.
 
 ## Script types

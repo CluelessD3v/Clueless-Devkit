@@ -22,4 +22,10 @@ while #features:GetDescendants() < expected do
     features.DescendantAdded:Wait()
 end
 
-Devkit.bootstrap(Devkit.getFeatureModules(features, "Controller"), {})
+-- The client copy only exists at runtime, after the server filters Game.
+const feature = features:FindFirstChild("PlayerData")
+const entry = if feature then feature:FindFirstChild("Controller") else nil
+const loadController: (ModuleScript) -> { request: Devkit.ClientRequest<unknown> } = require
+const request = if entry and entry:IsA("ModuleScript") and entry:GetAttribute("Enabled") ~= false
+    then loadController(entry).request else nil
+Devkit.bootstrap(Devkit.getFeatureModules(features, "Controller"), {}, request)

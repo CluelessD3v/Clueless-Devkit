@@ -29,7 +29,7 @@ their own. Either entry point can be omitted.
 
 Devkit requires each entry point and waits for its `onInit(flags)` before
 moving on. After the last one, it starts each `onReady(flags)` in its own
-thread. Both hooks are optional. If a service fails to load or initialize,
+thread. These hooks are optional. If a service fails to load or initialize,
 the server doesn't publish the client copy.
 
 Usually the order doesn't matter. If ItemPlacement needs Plots to finish
@@ -47,6 +47,100 @@ changes what a direct `require` does. Keep those dependencies acyclic.
 
 The copy is a snapshot taken before services run. Keep it static and use
 relative paths for feature imports.
+
+## Player data
+
+A player can join while a service is still starting. The shop might
+also start before the player's coins arrive. Use `onPlayerLoaded` when
+you need the balance. Bootstrap handles both cases, including players
+who were already connected.
+
+```lua
+-- Game/Wallet/Service.luau
+const PlayerData = require(script.Parent.Parent.PlayerData.Service)
+const Wallet = {}
+
+function Wallet.onPlayerLoaded(player: Player, data: PlayerData.RPlayerData)
+    player:SetAttribute("Coins", data.coins)
+end
+
+function Wallet.grant(player: Player, amount: number)
+    const data = PlayerData.getData(player)
+    if not data then return end
+    data.coins += amount
+    player:SetAttribute("Coins", data.coins)
+end
+
+return Wallet
+```
+
+Every service gets the same live `profile.Data` table. If you keep a
+separate balance until the player leaves, an autosave can miss whole
+purchases. Write changes to the table as they happen. After yielding,
+look up the data again: `getData(player)` returns nil before loading
+and after release.
+
+A service can take a third argument, `bin: Devkit.RCleanupBin`. Each
+service gets its own bin for each player. Leaving or losing the profile
+cancels unfinished player hooks and empties the bins. Don't put final
+save work in cleanup. Hooks run independently and can start while an
+`onReady` is still running. A failed load skips the hooks and asks the
+player to rejoin.
+
+### What the client gets
+
+The [controller](PlayerData/Controller/init.luau) asks for a starting
+balance after the controllers initialize. If the profile is still
+loading, the [service](PlayerData/Service/init.luau) holds the request
+until it's ready. Either way, only the owner gets the reply.
+
+```lua
+-- Game/Wallet/Controller.luau
+const PlayerData = require(script.Parent.Parent.PlayerData.Controller)
+const Wallet = {}
+
+function Wallet.onPlayerLoaded(data: PlayerData.RPlayerData)
+    print("Starting balance:", data.coins)
+end
+
+return Wallet
+```
+
+This is one snapshot, not a subscription. In the wallet example, the
+HUD can watch the `Coins` attribute for changes. To include another
+field at startup, update [Network.zap](PlayerData/Network.zap), run
+`Zap.bat`, and update the sender and receiver. Adding a field to the
+server template alone keeps it private.
+
+### Changing a save
+
+[Template.luau](PlayerData/Service/Template.luau) defines a fresh save
+and the server's `RPlayerData` type. Studio uses an in-memory mock.
+Published servers use the `PlayerData` store, keyed by the decimal
+UserId. Set the store name and mock mode in the service.
+
+For example, [V1](PlayerData/Service/Migrations/V1.luau) renames `cash`
+to `coins`. If we reconciled first, an old save with no version would
+pick up today's version and skip the rename. Instead, the loader treats
+a missing version as zero, runs each upgrade on a copy, then reconciles
+missing defaults. New saves start at the template version.
+
+For the next upgrade, add `V2.luau`, append it to the
+[migration list](PlayerData/Service/Migrations/init.luau) and set
+`Version = 2` in the template. Each migration is a function that edits
+its input table without yielding. The loader advances the version.
+It rejects missing steps at startup and releases newer saves or failed
+upgrades without committing partial edits.
+
+### Using another loader
+
+The [server](../Bootstrap/Main.server.luau) passes the service as the
+third argument to `Devkit.bootstrap`. Its `load(player, ended)` returns
+the data or nil. Call `ended()` if the session ends independently.
+`unload(player)` must also cancel a pending load. The
+[client](../Bootstrap/Main.client.luau) passes a function that delivers
+the snapshot to a callback. To opt out, remove the whole `PlayerData`
+folder or disable its service. The two-argument bootstrap still works.
 
 ## Networking with Zap
 

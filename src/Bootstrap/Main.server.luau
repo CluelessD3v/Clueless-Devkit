@@ -38,5 +38,10 @@ for _, child in clientGame:GetDescendants() do
 end
 clientGame:SetAttribute("DescendantCount", #clientGame:GetDescendants())
 
-Devkit.bootstrap(services, {})
+const feature = source:FindFirstChild("PlayerData")
+const entry = if feature then feature:FindFirstChild("Service") else nil
+const loadService: (ModuleScript) -> Devkit.IPlayerLoader<unknown> = require
+const loader = if entry and entry:IsA("ModuleScript") and entry:GetAttribute("Enabled") ~= false
+    then loadService(entry) else nil
+Devkit.bootstrap(services, {}, loader)
 clientGame.Parent = ReplicatedStorage

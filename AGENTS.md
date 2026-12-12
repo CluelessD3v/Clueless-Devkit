@@ -34,7 +34,9 @@ Guidelines for working in this pure Luau Roblox game project.
 
 - Only ModuleScripts named exactly `Service` (server) or `Controller` (client) start automatically. Discovery follows folders and stops at ModuleScripts. Require helpers directly and keep requires acyclic.
 - Entry points start by ascending numeric `Order` attribute (default 0), then folder path. Set `Enabled` to false to skip automatic startup.
-- Modules may expose `onInit(flags)` and `onReady(flags)`.
+- Modules may expose `onInit(flags)`, `onReady(flags)` and `onPlayerLoaded`. See [player data](src/Game/README.md#player-data).
+- With a loader, services receive `onPlayerLoaded(player, data, bin)` once per loaded session. Mutate the live data as changes happen. Own connections in the per-service bin. After a yield, check `PlayerData.getData(player)` before writing.
+- Controllers receive `onPlayerLoaded(snapshot)` once for the local player. Send only selected fields via Zap. Keep templates and sequential migrations under `PlayerData/Service`.
 - Use `onInit` for setup other modules need at startup. Bootstrap waits for each `onInit` before requiring the next module.
 - After initialization, bootstrap starts each `onReady` in its own thread and returns without waiting for the hooks to finish. Use it for cross-system wiring, frame loops, tag scans, and subscriptions. Never assume another `onReady` has finished.
 
