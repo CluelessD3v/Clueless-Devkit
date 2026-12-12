@@ -53,6 +53,43 @@ The caller owns playback.
 
 ---
 
+## Stat
+
+**Path:** `ReplicatedStorage.Devkit.Stat`; public access: `Devkit.Stat`.
+
+Use `Stat.calculate(100, { Sharpness = { add = 20 }, Strength = { multiplier = 1.5 } })` for a one-off calculation. This gives you 180. Use `Stat.new(base)` when several systems can change the same stat.
+
+```lua
+const speed = Devkit.Stat.new(16)
+bin.speed = speed.destroy
+bin.movement = speed.value.Observe(applySpeed)
+bin.mud = speed.setModifier("Mud", { multiplier = 0.5 })
+```
+
+Each name holds one modifier. Calling the returned cleanup removes only the version you installed. Give it a `duration` in seconds to have it expire on its own. Use `speed.observeModifier("Mud", callback)` for a status icon. Leaving the mud while stunned should still hide the icon even though your speed stays at zero.
+
+---
+
+## Resource
+
+**Path:** `ReplicatedStorage.Devkit.Resource`; public access: `Devkit.Resource`.
+
+Use a resource for an amount you spend and recover. It starts full unless you specify a value. `getValue()` accounts for elapsed time, so you don't need to update the balance every frame.
+
+```lua
+const stamina = Devkit.Resource.new({ value = 50, max = 100, rate = 5 })
+bin.stamina = stamina.destroy
+bin.empty = stamina.depleted:Connect(stopSprinting)
+
+if stamina.trySpend(20) then
+    dash()
+end
+```
+
+A negative rate drains the resource. To let equipment affect regeneration, use a separate stat and connect it with `bin.regen = regeneration.value.Observe(stamina.setRate)`. You can do the same for the cap with `stamina.setMax`. Increasing the cap leaves the current amount alone.
+
+---
+
 ## StateMachine
 **Path:** `ReplicatedStorage.Devkit.StateMachine`
 
