@@ -184,10 +184,23 @@ Camera trauma and shake effects. Use for explosions, impacts, and environmental 
 
 ---
 
-## SFXUtil
-**Path:** `ReplicatedStorage.Vendor.SFXUtil`
-Sound effect management. Use for playing, stopping, and managing `Sound` instances rather than raw `Sound:Play()` calls.
+## SFX (Client)
+**Path:** `ReplicatedStorage.Devkit.SFX`; public access: `Devkit.SFX`.
 
+Author clips as AudioPlayers. Give each one an Asset, leave AutoPlay off, and set Volume and PlaybackSpeed in Studio. Use a folder of AudioPlayers when you want a different clip each time.
+
+```lua
+const SFX = Devkit.SFX
+SFX.play(sounds.Click)
+SFX.playAt(sounds.Grass, foot.Position, { excludeLast = 2, pitchVariance = 0.1 })
+bin.engine = SFX.playAt(sounds.Engine, car, { looping = true })
+```
+
+A Vector3 or CFrame stays put. A part, attachment or model takes the sound with it. For several sounds on the same object, keep a speaker from `SFX.emitter(car)`, call `speaker.play(clip)` and put `speaker.destroy` in the car's bin.
+
+Each play returns a stop function. One-shots clean up when they finish. An asset that hasn't loaded after 15 seconds also gets cleaned up. Use `effects = { muffled, reverb }` to route that play through copies of two audio effects in order.
+
+`excludeLast` avoids recent picks. `excludeNames = { Reserved = true }` keeps a named clip out of the draw. For spatial playback, the template sets `SoundService.DefaultListenerLocation` to `Camera`. If you copy the Devkit into another place, set it to `Camera` or `Character` there.
 
 ---
 

@@ -2,6 +2,13 @@
   "name": "NewProject",
   "tree": {
     "$className": "DataModel",
+    "SoundService": {
+      "$className": "SoundService",
+      "$ignoreUnknownInstances": true,
+      "$properties": {
+        "DefaultListenerLocation": "Camera"
+      }
+    },
     "ReplicatedStorage": {
       "$path": "src/Shared"
     },

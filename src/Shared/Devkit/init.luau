@@ -20,6 +20,7 @@ const NumberFormatUtil = require(script.NumberFormatUtil)
 const ObservableUtil = require(script.ObservableUtil)
 const ObservableValue = require(script.ObservableValue)
 const RichText = require(script.RichText)
+const SFX = require(script.SFX)
 const SonaSpringUtil = require(script.SonaSpringUtil)
 const SpatialQueryUtil = require(script.SpatialQueryUtil)
 const SpringInstance = require(script.SpringInstance)
@@ -152,6 +153,11 @@ export type RBezierPath = LineUtil.RBezierPath
 export type FbmArgs = NoiseUtil.FbmArgs
 export type ClockFormat = NumberFormatUtil.ClockFormat
 export type ObservableValue<T> = ObservableValue.ObservableValue<T>
+export type SFXSource = SFX.SFXSource
+export type SFXTarget = SFX.SFXTarget
+export type SFXEffect = SFX.SFXEffect
+export type SFXParams = SFX.SFXParams
+export type ISFXEmitter = SFX.ISFXEmitter
 export type StatModifierInfo = Stat.StatModifierInfo
 export type IStat = Stat.IStat
 export type RichTextParams = RichText.RichTextParams
@@ -196,6 +202,7 @@ const Devkit = {
 }
 
 if RunService:IsClient() then
+    Devkit.SFX = SFX
     Devkit.UICutout = UICutout
     Devkit.View = View
 
