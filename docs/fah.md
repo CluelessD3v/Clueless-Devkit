@@ -9,20 +9,10 @@ Which of these islands has a little shack on it?
 Now try answering that question with ten models named `Island01` through
 `Island10` sitting in `ServerStorage`.
 
-This is why I'm a huge fan of **asset dioramas**.
-
-Some people keep a separate place for their assets. Others put the
-whole lot in `ReplicatedStorage` or scatter them across half a dozen
-services. Personally, I like having them laid out in `Workspace`, in
-the same place I'm building the game.
-
-I keep the islands together, group the props on labelled boards and
-tuck the whole thing under `Workspace.Assets`. It keeps things tidy
-and I can fly over, move a palm tree six inches to the left and get
-on with my day.
-
-It also means that “the stack of crates in front of the orange market
-stall” is a perfectly good way of telling you which asset I mean.
+I'm a huge fan of **asset dioramas**. I keep mine in `Workspace.Assets`,
+grouped on labelled boards. It keeps things tidy and “the crates in
+front of the orange market stall” is a perfectly good way of telling
+you which ones I mean.
 
 | A few of the props | The one we're after |
 | --- | --- |
@@ -30,100 +20,67 @@ stall” is a perfectly good way of telling you which asset I mean.
 
 ## So what's the problem?
 
-I want every asset in the game within arm's reach while I'm working.
-You shouldn't have to load a single one of them when you join just
-because I happen to like asset dioramas.
+I want all ten islands within arm's reach in Studio. If all you want
+is a stack of crates, I'd feel a little silly sending you the better
+part of the Caribbean.
 
 I could move the whole lot 10,000 studs away from spawn. I'd then
 have gone to considerable lengths to make my assets easy to get to,
 only to put them 10,000 studs away.
 
-With [instance streaming](https://create.roblox.com/docs/workspace/streaming)
-enabled, distant parts can stay off the client until you get close
-enough. With streaming off, distance alone won't keep them off the
-client. Either way, the entire display is still sitting in the world.
+So I use [FAH](../src/Devkit/FAH/init.luau) to put them away at startup
+and replicate the ones we need as we go.
 
-So I move it into [`ServerStorage`](https://create.roblox.com/docs/reference/engine/classes/ServerStorage)
-when the server starts. Does the server still have all ten islands in
-memory? Yes. The difference is that they're out of the world and Roblox
-doesn't replicate them to clients from there.
+## Register the models
 
-[FAH](../src/Devkit/FAH/init.luau) lets me register the models by name
-and choose which ones to replicate as the game needs them. It's
-included in the Devkit as `Devkit.FAH`.
+In Studio, select the models you want to register and add a tag under
+**Properties > Tags**. I use `FAH`. Tag the crate stack as a whole
+and leave the board and label alone.
 
-Now, if all you wanted was a stack of crates, I'd feel a little silly
-sending you the better part of the Caribbean.
-
-## Put the assets away before the game starts
-
-Open the place you're syncing with Rojo and make a folder called
-`Assets` in `Workspace`. The models live in your place. If you're
-following along with a fresh copy of the Devkit, a couple of models
-made out of anchored parts will do.
-
-| Folder | Contents |
-| --- | --- |
-| `Assets/Islands` | One model per island. Let's call the one with the shack `ShackIsland`. |
-| `Assets/Props` | One model per prop, including `StaggeredCrateStack`. |
-| `Assets/Display` | The boards and labels I use to lay everything out in Studio. |
-
-Keep the crate stack together as one model. Register the entire board
-and you'll get a very informative plaque with every purchase.
-
-FAH doesn't scan `Workspace` for you. I register the assets in
-[`Main.server.luau`](../src/Bootstrap/Main.server.luau) before the
-services start. Replace the line that requires `Devkit` with the
-following. Both storage services are already defined above it.
+In [`Main.server.luau`](../src/Bootstrap/Main.server.luau), right after
+requiring `Devkit`, add this loop.
 
 ```lua
-const assets = workspace:FindFirstChild("Assets")
-assert(assets and assets:IsA("Folder"), "[Assets] Expected Workspace.Assets")
-assets.Parent = ServerStorage
+const CollectionService = game:GetService("CollectionService")
 
-const Devkit = require(ReplicatedStorage.Devkit)
-const FAH = Devkit.FAH
-
-for _, groupName in { "Islands", "Props" } do
-    const group = assets:FindFirstChild(groupName)
-    assert(group and group:IsA("Folder"), `[Assets] Missing {groupName}`)
-
-    for _, asset in group:GetChildren() do
-        assert(not FAH.isAssetRegistered(asset.Name), `[Assets] Duplicate {asset.Name}`)
-        FAH.registerAsset(asset, true)
-    end
+for _, asset in CollectionService:GetTagged("FAH") do
+    Devkit.FAH.registerAsset(asset, true)
 end
 ```
 
-We move the whole display out of the world first, then register each
-island and prop individually. The boards stay behind in
-`ServerStorage.Assets`. Stop Play and everything's back where you left
-it in Studio.
+That's it. Give each new model a unique name and tag it. The loop
+finds it wherever you put it.
 
-The `true` in `registerAsset(asset, true)` tells FAH to move the
-original into `ServerStorage.__assetRegister__`. Leave it out and
-you'll keep a second copy of every model.
+Passing `true` moves the original into `ServerStorage.__assetRegister__`.
+The server still holds all ten islands in memory. Roblox doesn't
+replicate them from there.
 
-By default FAH uses the model's name as its ID. The folders are for us,
-so two models called `Crate` in different folders would still have the
-same ID. That's what the duplicate check catches.
-
-One caveat with `Workspace` is that Roblox can start replicating its
-contents before your startup code runs. If you need to rule that out,
-move `Assets` to `ServerStorage` before publishing, look it up there
-and drop the `assets.Parent = ServerStorage` line.
+For the diorama, I add `workspace.Assets.Parent = ServerStorage` before
+requiring `Devkit` so the boards and labels go away too. To rule out
+any initial replication, move `Assets` into `ServerStorage` before
+publishing and skip that line. The same loop works either way.
 
 ## All I wanted was a crate
 
-Let's give the player a local preview. To try this, anchor the parts
-in `StaggeredCrateStack` and put an anchored part called `PreviewSpot`
-directly under `Workspace`, near spawn. That's where we'll put the
-model's pivot.
+When the shop needs a preview, the server calls
+`Devkit.FAH.replicateAsset("StaggeredCrateStack")`. That puts one
+template in `ReplicatedStorage.__AssetPool__` for **everyone on the
+server**. Calling it again reuses the same template.
 
-Make a [networked feature](../src/Game/README.md#add-a-networked-feature)
-called `CratePreview` under `src/Game`. Put these two events in
-`CratePreview/Network.zap` and run [`Zap.bat`](../Zap.bat) once both
-`init.luau` files exist.
+I use [Zap](zap.md) to send the ID back to whoever clicked Preview.
+Their controller calls `Devkit.FAH.clonePrefab("StaggeredCrateStack")`
+to make a local copy. This waits up to ten seconds for the template
+and returns `nil` on timeout. It won't request the asset for you.
+
+<details>
+<summary>Try the crate preview in Studio</summary>
+
+Tag an anchored model named `StaggeredCrateStack` and put an anchored
+part named `PreviewSpot` in `Workspace` near spawn. Create a
+[networked feature](../src/Game/README.md#add-a-networked-feature)
+under `src/Game/CratePreview` with these three files.
+
+**Network.zap**
 
 ```text
 event RequestPreview = {
@@ -140,8 +97,7 @@ event PreviewReady = {
 }
 ```
 
-In `CratePreview/Service/init.luau` the server chooses the model. In a
-shop, this is where you'd check which items the player can preview.
+**Service/init.luau**
 
 ```lua
 --!strict
@@ -161,13 +117,7 @@ end
 return Service
 ```
 
-Those last two calls have different audiences. `replicateAsset` puts
-one template in `ReplicatedStorage.__AssetPool__`. **Everyone in this
-server gets that template**, including players who join later. Calling
-it again reuses the same copy. `PreviewReady.Fire(player, assetId)`
-tells only the player who asked to display it.
-
-Here's `CratePreview/Controller/init.luau`.
+**Controller/init.luau**
 
 ```lua
 --!strict
@@ -197,39 +147,25 @@ end
 return Controller
 ```
 
-Press Play and the crates should appear for five seconds. For the sake
-of the example, every client asks for a preview in `onReady`. In the
-shop I'd move `Network.RequestPreview.Fire()` into the button's click
-handler. If nobody clicks it, the crates stay in `ServerStorage`.
+Run [`Zap.bat`](../Zap.bat), sync and press Play. The crates disappear
+after five seconds. Check `ReplicatedStorage.__AssetPool__` and you'll
+still see the template. In the shop I'd move `Network.RequestPreview.Fire()`
+from `onReady` to the preview button.
 
-The message can arrive before the model. On the client, `clonePrefab`
-waits up to ten seconds for the template and returns `nil` if it times
-out. Calling it on its own won't ask the server to replicate anything.
-
-Once the crates disappear, look in `ReplicatedStorage.__AssetPool__`.
-There's still a crate stack in there. We destroyed our preview. FAH
-keeps the template around for the next one. If we call `replicateAsset`
-inside the registration loop, we've just sent everyone the whole
-fricking game.
+</details>
 
 ## What if the server needs the island?
 
-Say we've picked the island with the shack for the next round. The
-server can put it straight into the world. Here's what I'd do in the
-round service, with `FAH` set to `Devkit.FAH` as before.
+For the next round, I can clone `ShackIsland` straight from the registry.
 
 ```lua
-const island = FAH.clonePrefab("ShackIsland", true)
+const island = Devkit.FAH.clonePrefab("ShackIsland", true)
 assert(island and island:IsA("Model"), "[Islands] Expected ShackIsland")
 island:PivotTo(CFrame.new(0, 0, 0))
 island.Parent = workspace
 ```
 
-Here `true` means **clone directly from the server registry**. Leave
-it out on the server and FAH will put a template in the shared pool
-if one isn't there already. Players can see the island you placed in
-`Workspace` through normal Roblox replication. They don't need a spare
-island in `ReplicatedStorage` as well.
+Here `true` keeps the template out of the shared pool. Players can see
+the island in `Workspace`. They don't need a spare.
 
-For custom IDs, querying metadata without sending the models and
-refreshing templates, see the [full FAH guide](https://github.com/CluelessD3v/FAH).
+[Full FAH documentation](https://github.com/CluelessD3v/FAH)
