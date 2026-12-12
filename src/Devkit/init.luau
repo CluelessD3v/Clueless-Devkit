@@ -19,6 +19,7 @@ const NoiseUtil = require(script.NoiseUtil)
 const NumberFormatUtil = require(script.NumberFormatUtil)
 const ObservableUtil = require(script.ObservableUtil)
 const ObservableValue = require(script.ObservableValue)
+const OffsetCamera = require(script.OffsetCamera)
 const PathUtil = require(script.PathUtil)
 const PointingBeam = require(script.PointingBeam)
 const ProfileLoader = require(script.ProfileLoader)
@@ -144,6 +145,7 @@ export type MoveDestination = PathUtil.MoveDestination
 export type MoveFinishedReason = PathUtil.MoveFinishedReason
 export type MoveParams = PathUtil.MoveParams
 export type FollowPathParams = PathUtil.FollowPathParams
+export type ROffsetCameraSettings = OffsetCamera.ROffsetCameraSettings
 export type BeamSource = PointingBeam.BeamSource
 export type BeamTarget = PointingBeam.BeamTarget
 export type BeamParams = PointingBeam.BeamParams
@@ -215,6 +217,18 @@ if RunService:IsClient() then
     ]=]
     Devkit.SFX = SFX
     Devkit.PointingBeam = PointingBeam
+
+    --[=[
+        @client
+
+        OffsetCamera
+        ============
+
+        Call Devkit.OffsetCamera.enable() to look over your shoulder.
+        Keep Devkit.OffsetCamera.disable in the controller's cleanup bin.
+        See OffsetCamera/init.luau for zoom, side and turn settings.
+    ]=]
+    Devkit.OffsetCamera = OffsetCamera
     Devkit.UICutout = UICutout
     Devkit.View = View
 

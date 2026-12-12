@@ -256,6 +256,22 @@ Animates text appearing character by character. Use for dialogue, announcements,
 
 ---
 
+## OffsetCamera (Client)
+
+[Devkit.OffsetCamera](../../../../src/Devkit/OffsetCamera/init.luau) keeps the player's usual camera controls and moves the view over one shoulder. Enable it from the controller that owns the view.
+
+```lua
+const camera = Devkit.OffsetCamera
+camera.enable()
+bin.camera = camera.disable
+```
+
+Set `camera.settings.mirrorOffsets` to switch shoulders. Set `managesCharacterFacing` to false if your movement code turns the character. `bendToFollowCamera` controls the waist and neck separately.
+
+[Game/OffsetCamera](../../../../src/Game/OffsetCamera) shares the look direction through Zap. It doesn't enable the camera or bind any keys. Disable its service to keep poses local.
+
+---
+
 ## PointingBeam (Client)
 **Path:** `ReplicatedStorage.Devkit.PointingBeam`; public access: `Devkit.PointingBeam`.
 

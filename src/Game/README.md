@@ -142,6 +142,31 @@ the data or nil. Call `ended()` if the session ends independently.
 the snapshot to a callback. To opt out, remove the whole `PlayerData`
 folder or disable its service. The two-argument bootstrap still works.
 
+## Looking over your shoulder
+
+Call `Devkit.OffsetCamera.enable()` in a client controller when you want
+the shoulder view. Save `Devkit.OffsetCamera.disable` in the bin that
+owns it. The camera stays off until you enable it.
+
+```lua
+const camera = Devkit.OffsetCamera
+camera.settings.mirrorOffsets = true
+camera.enable()
+bin.camera = camera.disable
+```
+
+Turn a little and your character looks over their shoulder. Turn past
+the yaw limit and their feet follow. Set `managesCharacterFacing` to
+`false` if your movement controller already turns the character. Set
+`bendToFollowCamera` to `false` to keep the view and let the character's
+animation take over. Both settings live in [settings](../Devkit/OffsetCamera/Settings.luau).
+
+[OffsetCamera](OffsetCamera/Controller/init.luau) shares the direction
+with other players. The server puts the latest angles on the character
+so someone joining later sees the same turn. Each client smooths the
+motion locally. Remove the `Game/OffsetCamera` folder or disable its
+service to keep the effect local. The camera works either way.
+
 ## Networking with Zap
 
 Say you want to roll a die. The client asks to roll, the server picks a
