@@ -363,8 +363,7 @@ end
 	logLifecycle
 	============
 
-	Prints an explicit lifecycle checkpoint while profiling is enabled. CommonsLib
-	uses this for every loaded module, including modules without a given hook.
+	Prints a lifecycle checkpoint when profiling is enabled.
 ]=]
 function BootstrapPerformanceProfiler.logLifecycle(moduleName: string, hookName: string, status: string)
 	if not isActive then

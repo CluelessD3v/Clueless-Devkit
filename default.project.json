@@ -15,12 +15,6 @@
       },
       "Vendor": {
         "$path": "src/Vendor"
-      },
-      "CommonsLib": {
-        "$path": "src/CommonsLib"
-      },
-      "Utils": {
-        "$path": "src/Utils"
       }
     },
     "ServerStorage": {

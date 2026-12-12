@@ -98,9 +98,11 @@ end
 return RoundCycle
 ```
 
-### Utils
+### Feature helpers
 
-A **Util** (`*Util`) is a passive library — exports a table of functions, no side effects on require. Lives in `ReplicatedStorage/Utils/`. Never listed in a bootstrap call; always required explicitly by whoever needs it.
+Keep game-specific helpers beside the feature that uses them. Put private helpers under its `Service` module. Require helpers directly and use `Devkit` for utilities shared across games.
+
+### Service example
 
 ```lua
 -- PlayerServer.luau

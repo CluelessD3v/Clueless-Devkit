@@ -368,13 +368,6 @@ end
 
 ---
 
-## FadeInFadeOut (Utils)
-**Path:** `ReplicatedStorage.Utils.FadeInFadeOut`
-
-Call `FadeInFadeOut.open()` to cover the screen during loading. Call `close()` to fade back into the game. Opening during the fade reuses the same screen.
-
----
-
 ## Devkit.preferredInput (Client)
 
 Read `Devkit.preferredInput.Value` for the current `Enum.PreferredInput`. A player on a tablet can switch to a gamepad, so use `Devkit.preferredInput.Changed` to update prompts while they're visible. Put the connection in the view's cleanup bin.

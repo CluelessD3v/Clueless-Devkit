@@ -255,8 +255,6 @@ wally install                      # install packages
 | `Bootstrap/Main.server.luau` | `ServerScriptService/Main` |
 | `Devkit/` | `ReplicatedStorage/Devkit` |
 | `Vendor/` | `ReplicatedStorage/Vendor` |
-| `CommonsLib/` | `ReplicatedStorage/CommonsLib` |
-| `Utils/` | `ReplicatedStorage/Utils` |
 | [Game/](src/Game/README.md) | `ServerStorage/Game` at build time, filtered copy in `ReplicatedStorage/Game` at runtime |
 
 ### Module types
