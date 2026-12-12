@@ -202,6 +202,21 @@ const Devkit = {
 }
 
 if RunService:IsClient() then
+    --[=[
+        @client
+
+        SFX
+        ===
+
+        Use the same AudioPlayer for a menu preview and the sound
+        you hear in the world. SFX makes a copy each time.
+
+            Devkit.SFX.play(sounds.Horn)
+            Devkit.SFX.playAt(sounds.Horn, car)
+
+        Use SFX.emitter(car) to change how far you can hear the car
+        while it's moving. See SFX.luau for the Studio setup and wiring.
+    ]=]
     Devkit.SFX = SFX
     Devkit.UICutout = UICutout
     Devkit.View = View

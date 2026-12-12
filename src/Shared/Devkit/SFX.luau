@@ -5,17 +5,39 @@
     Author: Clueless_Dev (1761758398)
     Updated: 26/12/12
 
-    Play an AudioPlayer or pick one from a folder. A footstep should
-    stay where your foot landed. An engine should follow the car.
+    SFX plays audio on the client. Say you're picking a horn for your
+    car. In the shop you just want to hear what it sounds like. Out on
+    the road you also want to hear which car honked.
+
+    In Studio, put an AudioPlayer named Horn in a Sounds folder under
+    your Controller. Set its Asset, leave AutoPlay off and adjust Volume
+    to taste. SFX takes care of the wiring.
 
         const SFX = Devkit.SFX
-        SFX.play(sounds.Click)
-        SFX.playAt(sounds.Grass, foot.Position, { excludeLast = 2 })
-        bin.engine = SFX.playAt(sounds.Engine, car, { looping = true })
+        const sounds = script.Sounds
 
-    Each call plays its own copy, so two footsteps can overlap.
-    One-shots clean themselves up. Call the returned function to stop
-    early, or keep it in a cleanup bin for as long as you need the sound.
+        SFX.play(sounds.Horn)         -- Preview in the shop
+        SFX.playAt(sounds.Horn, car)  -- Honk while driving
+
+    How you hear it
+    ===============
+    An AudioPlayer reads the clip. A Wire carries the audio to another
+    object. For the preview, SFX wires a copy of Horn straight to the
+    AudioDeviceOutput, so moving the camera makes no difference.
+
+    On the road, SFX wires the copy to an AudioEmitter on the car.
+    Think of the emitter as a speaker and the AudioListener on your
+    camera as a microphone. The listener picks up the horn in 3D and
+    a second Wire carries what it hears to the output. Drive past the
+    camera and you'll hear the horn go from one side to the other.
+
+    This project sets SoundService.DefaultListenerLocation to Camera.
+    If you bring SFX into another place and only the preview works,
+    check that setting. Camera and Character both let Roblox set up
+    the listener and its output for you.
+
+    Both calls play for you alone. For another driver to hear the
+    horn, their client needs to call playAt too.
 ]]
 
 const Players = game:GetService("Players")
@@ -31,6 +53,27 @@ export type SFXEffect = AudioChorus | AudioCompressor | AudioDistortion | AudioE
     | AudioEqualizer | AudioFader | AudioFilter | AudioFlanger | AudioGate
     | AudioLimiter | AudioPitchShifter | AudioReverb | AudioTremolo
 
+--[=[
+    @client
+
+    SFXParams
+    =========
+
+    Use the AudioPlayer in Studio for the usual sound. Pass volume,
+    pitch or looping to override Volume, PlaybackSpeed or Looping for
+    one play. A pitch of 2 plays the clip at double speed, so it also
+    finishes in half the time. Use an AudioPitchShifter in effects
+    if you want to change pitch without changing the duration.
+
+    volumeVariance and pitchVariance pick a new value once per play.
+    With volume = 0.5 and volumeVariance = 0.1, the volume lands
+    between 0.45 and 0.55. Both variances take a fraction from 0 up
+    to, but excluding, 1.
+
+    SFX copies the player and each effect when you play the clip.
+    Changing the originals affects the next play. To hear a change
+    while a clip is playing, see the distance curve in SFX.emitter.
+]=]
 export type SFXParams = {
     volume: number?,
     pitch: number?,
@@ -297,15 +340,26 @@ end
     play
     ====
 
-    Play directly through the local output. Pass a folder to pick from
-    its AudioPlayer children. Volume and pitch default to the template's
-    Volume and PlaybackSpeed. Variance is a fraction: 0.1 varies that
-    setting by up to 10 percent either way.
+    Use play for sounds you want to hear equally well wherever you
+    are, like a click as you browse the shop.
 
-        SFX.play(sounds.Click)
-        SFX.play(sounds.CoinDrops, { excludeLast = 2, pitchVariance = 0.1 })
+    For a little variety, put several AudioPlayers in a folder named
+    Clicks. Each time you call play, SFX picks one of its direct
+    children at random. Two quick clicks can overlap.
 
-    @return Stop -- Safe to call after the clip finishes.
+        SFX.play(sounds.Clicks, {
+            excludeLast = 2,
+            excludeNames = { Confirm = true },
+            pitchVariance = 0.1,
+        })
+
+    This reserves Confirm for purchases and avoids the last two picks
+    from Clicks. If that leaves no choices, the least recent clip wins.
+    Confirm stays out either way. The folder needs at least one clip
+    you haven't ruled out by name.
+
+    @return Stop -- Call it to cut the sound short. A clip that finishes
+        cleans itself up. SFX gives up after 15 seconds if it never loads.
 ]=]
 function SFX.play(source: SFXSource, params: SFXParams?): Stop
     assert(RunService:IsClient(), "[SFX.play] call this on the client")
@@ -319,15 +373,28 @@ end
     playAt
     ======
 
-    A Vector3 or CFrame stays where you put it. Pass a part, attachment
-    or model to follow it. Each playback gets its own copies of the
-    effects, wired in the order you supply them.
+    Pass the car to keep the horn with it as it moves. Pass a position
+    to leave the sound behind, as you would for a tire hitting a pothole.
 
-        SFX.playAt(sounds.Bell, tower, {
-            effects = { effects.Muffled, effects.CavernReverb },
+        SFX.playAt(sounds.Thump, wheel.Position)
+
+    Suppose the car is inside a garage. Set up an AudioEqualizer named
+    Muffled and an AudioReverb named Garage in an Effects folder under
+    the Controller. Turn down the high frequencies on Muffled.
+
+        const effects = script.Effects
+        SFX.playAt(sounds.Horn, car, {
+            effects = { effects.Muffled, effects.Garage },
         })
 
-    @return Stop -- Stops the clip and removes its temporary emitter.
+    The equalizer softens the horn before the reverb adds the sound
+    of the room. SFX wires the effects in list order, then connects
+    the last one to the emitter. Pass effects explicitly. SFX doesn't
+    keep children of the original AudioPlayer.
+
+    @param target -- A Vector3 or CFrame stays put. A BasePart, Attachment
+        or Model takes the emitter with it.
+    @return Stop -- Stops this play and removes its temporary emitter.
 ]=]
 function SFX.playAt(source: SFXSource, target: SFXTarget, params: SFXParams?): Stop
     assert(RunService:IsClient(), "[SFX.playAt] call this on the client")
@@ -342,16 +409,35 @@ end
     emitter
     =======
 
-    Keep one emitter when several sounds come from the same place.
-    You can tune its distance curve on speaker.instance. Stopping one
-    clip leaves the others alone.
+    The engine and horn can share one AudioEmitter. This lets you
+    change how far you can hear the car while the engine is running.
 
         const speaker = SFX.emitter(car)
         bin.speaker = speaker.destroy
-        speaker.play(sounds.Engine, { looping = true })
+        const stopEngine = speaker.play(sounds.Engine, { looping = true })
+
+    speaker.instance is the live AudioEmitter. Give it a distance
+    curve to tell Roblox how loud the car should be as you move away.
+    The keys are distances in studs. The values multiply the volume.
+
+        speaker.instance:SetDistanceAttenuation({
+            [10] = 1,
+            [40] = 0.5,
+            [80] = 0,
+        })
         speaker.play(sounds.Horn)
 
-    @return ISFXEmitter -- Call destroy to stop every clip and remove the emitter.
+    The engine keeps playing. Both sounds now play at full volume
+    within 10 studs, fade to half at 40 and fall silent at 80. Change
+    the curve again to adjust both without restarting either one.
+
+    Call stopEngine() to leave the horn playing. Each play gives you
+    a stop function, not a handle to the playing AudioPlayer. If you
+    need to vary PlaybackSpeed with engine RPM, wire an AudioPlayer
+    you control to speaker.instance yourself.
+
+    @return ISFXEmitter -- Keep speaker.destroy in the car's cleanup bin.
+        It removes the emitter and stops all clips started by speaker.play.
 ]=]
 function SFX.emitter(target: SFXTarget): ISFXEmitter
     assert(RunService:IsClient(), "[SFX.emitter] call this on the client")
