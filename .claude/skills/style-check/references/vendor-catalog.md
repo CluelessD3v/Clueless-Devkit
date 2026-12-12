@@ -33,10 +33,20 @@ utility is needed; requiring CleanupUtil does not initialize the full facade.
 
 **Path:** `ReplicatedStorage.Devkit.ResumeAfter`; public access: `Devkit.ResumeAfter`.
 
-Pass tweens, sounds, animation tracks, functions, or signals to `first` or `all`.
-Each call starts the work together and waits for one or all inputs to finish.
-`first` disconnects its listeners without stopping the remaining work.
-Both calls yield internally, so omit the old `coroutine.yield()` after either call.
+Both calls return immediately. Save the returned bin alongside the sequence
+thread, then call `coroutine.yield()` in that thread:
+
+```lua
+bin.fade = Devkit.ResumeAfter.all(fadeIn, slideIn)
+coroutine.yield()
+
+bin.buttons = Devkit.ResumeAfter.first(play.Activated, back.Activated)
+coroutine.yield()
+```
+
+`all` resumes the caller after every input finishes. `first` resumes it once
+and disconnects the other listeners. Empty the parent bin to cancel the
+sequence and its remaining functions. The caller owns playback.
 
 ---
 

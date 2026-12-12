@@ -153,10 +153,24 @@ sources and `IObservable<T>` for objects exposing `Value` and `Changed`.
 
 ### `Devkit.ResumeAfter`
 
-`ResumeAfter.all(fadeIn, slideIn)` plays both tweens and waits for both.
-`ResumeAfter.first(play.Activated, back.Activated)` waits for either click.
-Both calls yield internally. Pass a signal to wait for something already playing.
-`first` disconnects its listeners and leaves the other work running.
+`first` and `all` return a cleanup bin immediately. Save it and call
+`coroutine.yield()` on the next line, in the same thread.
+
+```lua
+const bin: Devkit.RCleanupBin = {}
+bin.sequence = task.defer(function()
+    bin.fade = Devkit.ResumeAfter.all(fadeIn, slideIn)
+    coroutine.yield()
+
+    bin.buttons = Devkit.ResumeAfter.first(play.Activated, back.Activated)
+    coroutine.yield()
+end)
+```
+
+The first yield waits for both tweens. The second waits for either click.
+If the menu closes early, `Devkit.CleanupUtil.empty(bin)` cancels the sequence
+and cleans its listeners and deferred threads. Manage playback separately.
+For function inputs, `assert(coroutine.yield())` propagates a callback error.
 
 ### `StateMachine`
 
