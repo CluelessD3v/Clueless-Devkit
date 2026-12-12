@@ -28,13 +28,32 @@ stall” is a perfectly good way of telling you which asset I mean.
 | --- | --- |
 | ![Rows of individual props arranged on labelled boards in Studio.](assets/fah-catalogue.png) | ![The Staggered Crate Stack selected among the market stalls and other props.](assets/fah-crate-stack.png) |
 
+## So what's the problem?
+
+I want every asset in the game within arm's reach while I'm working.
+You shouldn't have to load a single one of them when you join just
+because I happen to like asset dioramas.
+
+I could move the whole lot 10,000 studs away from spawn. I'd then
+have gone to considerable lengths to make my assets easy to get to,
+only to put them 10,000 studs away.
+
+With [instance streaming](https://create.roblox.com/docs/workspace/streaming)
+enabled, distant parts can stay off the client until you get close
+enough. With streaming off, distance alone won't keep them off the
+client. Either way, the entire display is still sitting in the world.
+
+So I move it into [`ServerStorage`](https://create.roblox.com/docs/reference/engine/classes/ServerStorage)
+when the server starts. Does the server still have all ten islands in
+memory? Yes. The difference is that they're out of the world and Roblox
+doesn't replicate them to clients from there.
+
+[FAH](../src/Devkit/FAH/init.luau) lets me register the models by name
+and choose which ones to replicate as the game needs them. It's
+included in the Devkit as `Devkit.FAH`.
+
 Now, if all you wanted was a stack of crates, I'd feel a little silly
 sending you the better part of the Caribbean.
-
-[FAH](../src/Devkit/FAH/init.luau) lets me keep this layout while I'm
-working, put the templates away when the server starts and replicate
-individual models as the game needs them. It's included in the Devkit
-as `Devkit.FAH`.
 
 ## Put the assets away before the game starts
 
