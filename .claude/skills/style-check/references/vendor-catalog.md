@@ -123,13 +123,6 @@ Camera trauma and shake effects. Use for explosions, impacts, and environmental 
 
 ---
 
-## HighlightUtil
-**Path:** `ReplicatedStorage.Vendor.HighlightUtil`
-Manages `Highlight` instances on models. Use instead of creating and parenting raw `Highlight` objects — handles pooling and cleanup.
-
-
----
-
 ## SFXUtil
 **Path:** `ReplicatedStorage.Vendor.SFXUtil`
 Sound effect management. Use for playing, stopping, and managing `Sound` instances rather than raw `Sound:Play()` calls.
