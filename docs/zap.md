@@ -63,6 +63,33 @@ up the remotes under `ReplicatedStorage.GameNetwork`. The
 [client module](../src/Game/DiceExample/Controller/Network.luau) waits
 for them.
 
+[Enable the example](../README.md#try-it-in-studio) and have a look at
+`DiceExample` in Explorer before and after you press Play.
+
+<table>
+  <thead>
+    <tr>
+      <th align="left">Before Play · ServerStorage</th>
+      <th align="left">In Play · Client view</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td valign="top"><img src="assets/dice-original.png" alt="DiceExample has two Network ModuleScripts, one under Controller and one under Service."></td>
+      <td valign="top"><img src="assets/dice-client.png" alt="The client sees Controller.Network and one RemoteEvent named Game_DiceExample_RELIABLE under ReplicatedStorage.GameNetwork."></td>
+    </tr>
+  </tbody>
+</table>
+
+See the two purple `Network` modules on the left? The client got the one
+under `Controller`. Now look at the orange icon under `GameNetwork` on the
+right. That's the actual RemoteEvent.
+
+We described two events in `Network.zap`. Where's the other remote?
+
+There isn't one. In this example `Roll` and `Rolled` share the same
+reliable RemoteEvent. Zap sorts out which callback to run.
+
 During `onInit` the service registers its one callback.
 
 ```lua
