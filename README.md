@@ -34,24 +34,30 @@ ones can you get rid of without taking the inventory down with it?
 
 I'd much rather tell you to delete `Shop`.
 
-## Folder-per-feature architecture
-
-I've yet to sit down and think to myself, *"Right, today I'll be working
-on all the controllers."*
-
-I'm usually working on a particular feature. I'd like to open one folder
-and have everything specific to it sitting right there, down to the
-messages the client and server send each other.
-
-If several features use the inventory, give `Inventory` a folder of its
-own. And yes, if you've got a button in the lobby that opens the shop,
+And yes, if you've got a button in the lobby that opens the shop,
 you'll still have to do something about the button.
 
 ## What does that look like?
 
-Here's the same little furniture game laid out by feature.
+I've yet to sit down and think to myself, *"Right, today I'll be working
+on all the controllers."*
 
-![ServerStorage.Game in Studio. Inventory, ItemPlacement and Shop each contain their own Service and Controller. Fences is a feature inside ItemPlacement.](docs/assets/game-server.png)
+If I asked you what you were working on, you'd probably tell me you're
+working on the fishing system, the inventory or what have you.
+
+So why can't it just look like this?
+
+![Game in Studio with eleven collapsed feature folders, from Crafting and Fishing to Trading and Weather.](docs/assets/features-closed.png)
+
+Well, it can. It does take a little bit of machinery, mind you.
+
+That's all I mean by **folder-per-feature**. Open a folder and you'll
+find everything specific to that feature, right down to the messages
+the client and server send each other.
+
+Let's open `Inventory`, `ItemPlacement` and `Shop`.
+
+![The same Game folder in ServerStorage with Inventory, ItemPlacement and Shop expanded. Each has a Service and a Controller. Fences sits inside ItemPlacement.](docs/assets/features-open.png)
 
 Have a look at `ItemPlacement`. Say I want to put a chair next to the
 table. As I move my mouse around, I'd like to see where the chair's
@@ -100,37 +106,47 @@ Put it in `ReplicatedStorage` and everyone gets a copy of our server
 code. Put it in `ServerStorage` and the client can't get to its own
 controller.
 
-If you paid particularly close attention to the screenshot above,
-you'll notice I've gone with the latter.
+If you paid particularly close attention when we opened those three
+folders, you'll notice I've gone with the latter.
 
 ## Enter the bootloader
 
 [Rojo](default.project.json) puts `src/Game` in `ServerStorage`. That's
 where we work on the game, and that's where the server runs its services.
 
-Before any of those services run, the server makes a copy of `Game`.
+Before any of those services run, the [bootloader](docs/bootloader.md)
+makes a copy of `Game`.
 While the copy is still unparented, it removes every `Service` and
 everything underneath it. Once the services have initialised, it puts
 what's left in `ReplicatedStorage` for the client.
 
+I've left just those three features in the place so you can see what
+happens when we press Play.
+
 <table>
   <thead>
     <tr>
-      <th align="left">Before Play · What we write</th>
-      <th align="left">In Play · What the client gets</th>
+      <th align="left">Before Play</th>
+      <th align="left">In Play · Server</th>
+      <th align="left">In Play · Client</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td valign="top"><img src="docs/assets/game-server.png" alt="The original Game in ServerStorage with all four services and their children."></td>
+      <td valign="top"><img src="docs/assets/server-in-play.png" alt="The running server sees two Game folders. ItemPlacement and Fences still have their services in ServerStorage. The copy in ReplicatedStorage has neither service."></td>
       <td valign="top"><img src="docs/assets/game-client.png" alt="The client sees Game in ReplicatedStorage. PlacementSolver and both placement controllers remain. All services and their children are gone."></td>
     </tr>
   </tbody>
 </table>
 
-Have another look at `PlacementSolver`. It's still right next to the
-controller on the client and right next to the service on the server.
-We can write the exact same line in both.
+Look at `ItemPlacement` in the middle screenshot. The server can see
+**both** copies of `Game`. The original is still sitting there in
+`ServerStorage`, services and all. The client only sees the top one.
+
+`PlacementSolver` is still right next to the controller on the client
+and right next to the service on the server. We can write the exact
+same line in both.
 
 ```lua
 const PlacementSolver = require(script.Parent.PlacementSolver)
@@ -141,9 +157,6 @@ belongs to. **If something's private to the server, put it under
 `Service`.** Put it beside `Service` and you've sent it to everyone.
 
 Calling it `SuperSecretServerOnlyModule` won't help.
-
-[The bootloader](docs/bootloader.md) goes into what happens when you
-press Play, including why you'll see two copies of `Game` on the server.
 
 ## How does this compare to a Service/Controller framework?
 
@@ -162,47 +175,34 @@ There's a perfectly reasonable downside to this. Try searching for
 
 I tend to search for the folder instead.
 
-## A word on service gore
+## A word on dependency gore
 
-Unfortunately, putting things in folders does very little to stop you
-from writing this.
+Ever tried to work out why killing a mob gives you 15 XP and ended
+up reading through the inventory code? That's what I lovingly refer
+to as **dependency gore**.
 
-```mermaid
-flowchart TD
-    Loot["LootDropService"] -->|requires| Reward["RewardService"]
-    Reward -->|grants XP| XP["ExperienceService"]
-    Reward -->|grants an item| Inventory["InventoryService"]
-    Inventory -->|looks up the owner| Player["PlayerService"]
-    Player -->|loads the collection| Index["IndexService"]
-    Index -.->|looks up drop sources| Loot
-```
-
-We wanted to give someone a mushroom. We've gone on a lovely little
-tour of the codebase and somehow ended up back where we started.
-
-Each arrow here is a `require`. The last one closes the loop because
-the index wants to tell you where to find the mushroom. That's a fair
-thing to want to know. Requiring the entire loot drop system to find
-out is where we've gone a little astray.
-
-I'd put the drop locations in a table both features can read. And
-since the loot system already knows who picked up the mushroom, it
-can pass the player along when it adds the item, updates the index
-and awards XP. Now I can read the whole sequence in one place.
+Each arrow below is a `require`.
 
 ```mermaid
 flowchart TD
-    Pickup["Player collects a drop"] --> Loot["LootDrops / Service"]
-    Loot -->|add the item| Inventory["Inventory / Service"]
-    Loot -->|record the discovery| Index["Index / Service"]
-    Loot -->|award XP| XP["Experience / Service"]
-    Loot -->|where to spawn it| Locations["DropLocations"]
-    Index -->|where to find it| Locations
+    Mobs["MobService"] -->|hand out rewards| Rewards["RewardService"]
+    Rewards -->|award XP| Levels["LevelService"]
+    Levels -->|save progress| Data["PlayerDataService"]
+    Data -->|restore items on join| Inventory["InventoryService"]
+    Inventory -->|look up an item| Items["ItemService"]
+    Items -->|show where it drops| Loot["LootTableService"]
+    Loot -.->|read each mob's drops| Mobs
 ```
 
-The inventory needs to know how to add an item. It has very little
-business knowing whether that item came from a monster, a daily reward
-or a particularly generous administrator.
+Seven modules and a circular dependency later, we've yet to give the
+poor bastard his 15 XP.
+
+It happens innocently enough. `PlayerDataService` already loads your
+save, so why not have it restore your inventory while it's at it?
+Well, `LevelService` now depends on everything the inventory requires.
+A typo in the loot tables can break levelling.
+
+You can do this just as easily with seven beautifully organised folders.
 
 ## How do I use it?
 
