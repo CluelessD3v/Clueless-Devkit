@@ -304,8 +304,8 @@ example without installing Zap.
    at a blank screen.
 2. [Networking with Zap](docs/zap.md) follows one roll from the client
    to the server and back. Then we'll give the die twenty sides.
-3. [Fetch Assets Here](docs/fah.md) shows how I register 400 models,
-   get a price list and replicate the one model you want to preview.
+3. [Fetch Assets Here](docs/fah.md) covers why I keep my assets laid
+   out in `Workspace`, how I register them and what I replicate.
 4. [Working on a feature](src/Game/README.md) covers nested features,
    [player data](src/Game/README.md#player-data) and the
    [shoulder camera](src/Game/README.md#looking-over-your-shoulder).
