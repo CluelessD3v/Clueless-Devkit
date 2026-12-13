@@ -170,18 +170,30 @@ the code if the preview snapped to the wrong square.
 | The final placement | `Services/ItemPlacementService` | `ItemPlacement/Service` |
 | The bit specific to fence previews | `Controllers/FenceController` | `ItemPlacement/Fences/Controller` |
 
-There's a perfectly reasonable downside to this. Try searching for
-`Service` in a game with fifty features.
+There's a perfectly reasonable downside to this. Press `Ctrl+P` in
+Studio and try searching for `Service` in a game with fifty features.
 
-I tend to search for the folder instead.
+![Roblox Studio's Quick Open window showing twenty results named Service, each in a different feature folder, followed by Show More (44).](docs/assets/quick-open-service.png)
 
-## A word on dependency gore
+yeah...
 
-Ever tried to work out why killing a mob gives you 15 XP and ended
-up reading through the inventory code? That's what I lovingly refer
-to as **dependency gore**.
+### A word on dependency gore
 
-Each arrow below is a `require`.
+There's another, slightly less obvious benefit to organising your code
+by feature.
+
+Say we're adding an inventory. We'd like to restore the player's items
+when their data loads. Well, `PlayerDataService` already loads their
+data, so we might as well require `InventoryService` and do it from
+there.
+
+Perfectly reasonable.
+
+Now make a few dozen perfectly reasonable decisions like that over the
+course of six months.
+
+Let's give someone 15 XP for killing a mob. Each arrow below is a
+`require`.
 
 ```mermaid
 flowchart TD
@@ -197,12 +209,23 @@ flowchart TD
 Seven modules and a circular dependency later, we've yet to give the
 poor bastard his 15 XP.
 
-It happens innocently enough. `PlayerDataService` already loads your
-save, so why not have it restore your inventory while it's at it?
-Well, `LevelService` now depends on everything the inventory requires.
-A typo in the loot tables can break levelling.
+This is what I lovingly refer to as **dependency gore**. I've run into
+it fairly often in Service/Controller architectures. `LevelService`
+needed the player's data and somehow ended up depending on the loot
+tables.
 
-You can do this just as easily with seven beautifully organised folders.
+I've found folder-per-feature surprisingly resilient to this. Have
+another look at the arrow from `PlayerDataService` to `InventoryService`.
+
+If I'm working on the inventory, why did I have to open `PlayerData`
+in the first place?
+
+With the Devkit, I can implement
+[`onPlayerLoaded`](docs/bootloader.md#what-if-i-need-player-data) in
+`Inventory/Service`. The bootloader hands it the player's save and
+the inventory restores itself.
+
+`PlayerData` doesn't even need to know we have an inventory.
 
 ## How do I use it?
 
