@@ -2,106 +2,152 @@
 
 [Overview](../README.md) · [The bootloader](bootloader.md) · [Networking with Zap](zap.md)
 
-Which of these islands has a little shack on it?
+[FAH](../src/Devkit/FAH/init.luau) is a little library I wrote to
+register assets on the server and decide which ones get replicated to
+the client and when.
 
-![Ten island models laid out in Studio. The one with the shack is in the top right.](assets/fah-islands.png)
+Say I've got 400 items for sale. I can show you what all 400 cost
+and wait until you click **Preview** on one of them to send you a
+single model.
 
-Now try answering that question with ten models named `Island01` through
-`Island10` sitting in `ServerStorage`.
+## Why did I make this?
 
-I'm a huge fan of **asset dioramas**. I keep mine in `Workspace.Assets`,
-grouped on labelled boards. It keeps things tidy and “the crates in
-front of the orange market stall” is a perfectly good way of telling
-you which ones I mean.
+Because I'm autistic.
 
-| A few of the props | The one we're after |
-| --- | --- |
-| ![Rows of individual props arranged on labelled boards in Studio.](assets/fah-catalogue.png) | ![The Staggered Crate Stack selected among the market stalls and other props.](assets/fah-crate-stack.png) |
+I'm also a huge fan of asset dioramas.
 
-## So what's the problem?
+<table>
+  <tr>
+    <td width="50%"><img src="assets/fah-islands.png" alt="A set of islands laid out side by side on labelled boards in Studio."></td>
+    <td width="50%"><img src="assets/fah-catalogue.png" alt="A collection of props grouped by type on display boards in the same place."></td>
+  </tr>
+</table>
 
-I want all ten islands within arm's reach in Studio. If all you want
-is a stack of crates, I'd feel a little silly sending you the better
-part of the Caribbean.
+Typically, you'd have your assets in `ReplicatedStorage`, scattered
+across a handful of services or in an entirely different place.
 
-I could move the whole lot 10,000 studs away from spawn. I'd then
-have gone to considerable lengths to make my assets easy to get to,
-only to put them 10,000 studs away.
+I like having mine laid out in `Workspace.Assets`. It keeps things tidy
+and "the crates in front of the orange market stall" is a perfectly
+good way of telling you which ones I mean.
 
-So I use [FAH](../src/Devkit/FAH/init.luau) to put them away at startup
-and replicate the ones we need as we go.
+![The stack of crates selected in front of the orange market stall.](assets/fah-crate-stack.png)
 
-## Register the models
+I'd also quite like to join the game without loading the whole
+fricking thing.
 
-In Studio, select the models you want to register and add a tag under
-**Properties > Tags**. I use `FAH`. Tag the crate stack as a whole
-and leave the board and label alone.
+I could move the lot 10,000 studs away from spawn. I'd then have gone
+to considerable lengths to make my assets easy to get to, only to put
+them 10,000 studs away.
 
-In [`Main.server.luau`](../src/Bootstrap/Main.server.luau), right after
-requiring `Devkit`, add this loop.
+So I leave everything exactly where I want it in Studio and have FAH
+put the models away when I press Play.
+
+## How does it work?
+
+Select the models you want to register and give them a tag under
+**Properties > Tags**. I use `FAH`. Here I've selected four models
+and left the display boards alone. You can type `tag:FAH` in Explorer
+to check what you've tagged.
+
+![Four models selected under Workspace.Assets.Market in Explorer. The four display boards are unselected.](assets/fah-selected-models.png)
+
+In [`Main.server.luau`](../src/Bootstrap/Main.server.luau), right
+after requiring `Devkit`, I do this.
 
 ```lua
 const CollectionService = game:GetService("CollectionService")
-
 for _, asset in CollectionService:GetTagged("FAH") do
     Devkit.FAH.registerAsset(asset, true)
 end
 ```
 
-That's it. Give each new model a unique name and tag it. The loop
-finds it wherever you put it.
+That's it. FAH uses the model's name as its ID by default, so give
+each one a unique name. I can now rearrange the entire diorama without
+having to fix a single reference to `StaggeredCrateStack`.
 
 Passing `true` moves the original into `ServerStorage.__assetRegister__`.
-The server still holds all ten islands in memory. Roblox doesn't
-replicate them from there.
+Leave it out and FAH stores a copy, leaving the original where it was.
+The server still holds all 400 models either way.
 
-For the diorama, I add `workspace.Assets.Parent = ServerStorage` before
-requiring `Devkit` so the boards and labels go away too. To rule out
-any initial replication, move `Assets` into `ServerStorage` before
-publishing and skip that line. The same loop works either way.
+<details>
+<summary>What about the boards and labels?</summary>
 
-## Asset replication
+I put `workspace.Assets.Parent = ServerStorage` just before requiring
+`Devkit`. That puts the whole display away at startup. The loop still
+finds the tagged models in `ServerStorage`.
 
-We've registered ten islands and a stack of crates. Open
-`ReplicatedStorage.__AssetPool__` and count how many of them are in
-there.
+If you want to guarantee none of it replicates when a player joins,
+move `Assets` into `ServerStorage` **before publishing** and skip that
+line. The same loop works either way.
+
+</details>
+
+## What if I just want the prices?
+
+Give each model a number attribute called `Price`. Let's say the
+crates cost `75`. Here's how I'd get the price list in a controller.
+
+```lua
+const Devkit = require(game:GetService("ReplicatedStorage").Devkit)
+const catalogue = Devkit.FAH.query(".FAH", {}, { "Price" }, {})
+const crates = catalogue.StaggeredCrateStack
+if crates then
+    print(crates.attributes.Price)
+end
+```
+
+`.FAH` matches everything in the registry with the `FAH` tag. The
+three lists tell FAH which properties, attributes and tags to return.
+Here we only want the `Price` attribute.
+
+That prints `75`. We've got the entire price list in one trip to the
+server. How many models has FAH replicated so far?
 
 Zero.
 
-Say you click **Preview** on the crates. Once the shop approves the
-request, the server makes the model available and sends you its ID
-over [Zap](zap.md).
+Clients can ask for other attributes too, so keep private data off
+these models.
+
+## Asset replication
+
+You click **Preview** on the crates. Now we need the model, so the
+server calls `replicateAsset`.
 
 ```lua
-const assetId = "StaggeredCrateStack"
-assert(Devkit.FAH.replicateAsset(assetId), `[CratePreview] Missing {assetId}`)
-Network.PreviewReady.Fire(player, assetId)
+Devkit.FAH.replicateAsset("StaggeredCrateStack")
 ```
 
-`replicateAsset` copies the template into `ReplicatedStorage.__AssetPool__`
-the first time you call it. After that it reuses the same copy. All ten
-islands stay in `ServerStorage`.
+Here's what that looks like on the client.
 
-Your controller can now make a local copy in the `PreviewReady` callback.
+| After looking up 400 prices | After clicking Preview |
+| --- | --- |
+| ![The client's ReplicatedStorage with an empty __AssetPool__ folder.](assets/fah-catalogue-pool.png) | ![The same pool now contains just StaggeredCrateStack.](assets/fah-preview-pool.png) |
 
-```lua
-const preview = Devkit.FAH.clonePrefab(assetId)
-assert(preview and preview:IsA("Model"), `[CratePreview] Expected model {assetId}`)
-```
+`replicateAsset` puts a copy in `ReplicatedStorage.__AssetPool__`.
+Call it again and you get the same template back. The other 399
+models can stay where they are.
 
 If you and I are in the same server, **we both get the template**.
-Only you get the message to show the preview. When you close it, you
-can destroy your copy. The template stays put for the next player.
+Only you get the [Zap](zap.md) message to show the preview. Your
+controller then makes a local copy.
 
-The message can arrive before the model. `clonePrefab` waits up to
-ten seconds for the template and returns `nil` on timeout. Calling it
-on the client won't request the asset for you.
+```lua
+const preview = Devkit.FAH.clonePrefab("StaggeredCrateStack")
+```
+
+The message can arrive before the model. On the client, `clonePrefab`
+waits up to ten seconds by default and returns `nil` on timeout. It
+won't request the model for you.
+
+When you close the preview, destroy your copy. The template stays put
+for the next player.
 
 <details>
 <summary>Try the crate preview in Studio</summary>
 
-Tag an anchored model named `StaggeredCrateStack` and put an anchored
-part named `PreviewSpot` in `Workspace` near spawn. Create a
+With the registration loop in place, tag an anchored model named
+`StaggeredCrateStack` with `FAH`. Put an anchored part named `PreviewSpot`
+near spawn in `Workspace`, outside of `Assets`. Create a
 [networked feature](../src/Game/README.md#add-a-networked-feature)
 under `src/Game/CratePreview` with these three files.
 
@@ -174,23 +220,22 @@ return Controller
 
 Run [`Zap.bat`](../Zap.bat), sync and press Play. The crates disappear
 after five seconds. Check `ReplicatedStorage.__AssetPool__` and you'll
-still see the template. In the shop I'd move `Network.RequestPreview.Fire()`
-from `onReady` to the preview button.
+still see the template. To try it with a button, move
+`Network.RequestPreview.Fire()` from `onReady` to the button's `Activated`
+callback.
 
 </details>
 
-## What if the server needs the island?
+## What if only the server needs a copy?
 
-For the next round, I can clone `ShackIsland` straight from the registry.
+Say I'm putting a barrel next to the stall. I can clone it straight
+from the registry on the server.
 
 ```lua
-const island = Devkit.FAH.clonePrefab("ShackIsland", true)
-assert(island and island:IsA("Model"), "[Islands] Expected ShackIsland")
-island:PivotTo(CFrame.new(0, 0, 0))
-island.Parent = workspace
+const barrel = Devkit.FAH.clonePrefab("Barrel", true)
 ```
 
-Here `true` keeps the template out of the shared pool. Players can see
-the island in `Workspace`. They don't need a spare.
+Here `true` keeps the template out of the shared pool. Once I put the
+barrel in `Workspace`, you can see the barrel. You don't need a spare.
 
 [Full FAH documentation](https://github.com/CluelessD3v/FAH)
