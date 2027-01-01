@@ -12,7 +12,7 @@ Open the place, start Play and use the server command bar.
 ```lua
 const results = require(game.ServerStorage.Tests.Run)()
 const stats = results.stats
-print(results.stale, results.removed, stats.calls, stats.closed)
+print(results.stale, results.removed, stats.calls, stats.closed, stats.destructors)
 print("Seconds for 100,000 changes and 100,000 repeats", stats.seconds)
 print("Payloads still reachable", stats.remaining())
 task.wait(10)
@@ -20,10 +20,17 @@ print("After a pause", stats.remaining())
 stats.destroy()
 ```
 
-Expect `0, 100, 100000, 20000`. We cancel suspended callbacks, simulate
+Expect `0, 100, 100000, 20000, 20000`. We cancel suspended callbacks, simulate
 100 character removals and send each number twice. Only the first
 write should notify the listener. Each of the 10,000 subscriptions
-creates two bins, one on connection and one on the next change.
+creates two scopes, one on connection and one on the next change.
+Each scope holds a resource and each callback returns a destructor.
+The last two counts tell us that every resource was cleaned and every
+destructor ran. We also check that the scope is empty when it runs.
+
+The panel opens 500 times on a target with zero health. Each time,
+its first health update closes it. Healing the target afterwards
+should leave the callback count at 500.
 
 We also swap weapons 1,000 times. Both weapons fire after each swap,
 but only the equipped weapon should update the ammo display. Including

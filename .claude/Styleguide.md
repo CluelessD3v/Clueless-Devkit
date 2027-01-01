@@ -177,13 +177,13 @@ const Observable = Devkit.Observable
 const CleanupUtil = Devkit.CleanupUtil
 
 function RoundCycle.onReady()
-    const session: Devkit.RCleanupBin = {}
+    const session: Devkit.Scope = {}
     -- =================
     -- Round State Listener
     -- =================
     -- React to state transitions driven by the round loop below
     do
-        Observable.Reactive.attributeChanged(session, GameState, 'RoundState', function(state: string)
+        session.round = Observable.Reactive.attributeChanged(GameState, 'RoundState', function(state: string)
             if state == 'match' then return end    -- [guard over nesting]
             local msg = `Round is now: {state}`   -- [backtick interpolation, never ..]
             print(msg)
@@ -274,10 +274,10 @@ The `match` state needs a per-frame hazard tick and a delayed transition to `mat
 const RunService = game:GetService("RunService")
 
 function RoundCycle.onReady()
-    const session: Devkit.RCleanupBin = {}
+    const session: Devkit.Scope = {}
     local roundBin = {}
 
-    Observable.Reactive.attributeChanged(session, GameState, 'RoundState', function(state: string)
+    session.round = Observable.Reactive.attributeChanged(GameState, 'RoundState', function(state: string)
         CleanupUtil.empty(roundBin) -- cancel all resources from the previous state
 
         if state == 'match' then

@@ -25,6 +25,7 @@
 ]]
 
 export type RCleanupBin = { [any]: any }
+export type Scope = RCleanupBin
 
 const CleanupUtil = {}
 

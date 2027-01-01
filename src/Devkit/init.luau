@@ -40,6 +40,7 @@ const View = require(script.View)
 const WeightedTableUtil = require(script.WeightedTableUtil)
 
 export type RCleanupBin = CleanupUtil.RCleanupBin
+export type Scope = CleanupUtil.Scope
 export type IReadable<T> = Observable.IReadable<T>
 export type ISource<T> = Observable.ISource<T>
 export type IObservable<T> = ObservableUtil.IObservable<T>
@@ -423,12 +424,11 @@ const function startPlayers<T>(loader: IPlayerLoader<T>, hooks: {PlayerHook<T>})
 
     -- The loader owns in-flight reads. Let join finish its session check
     -- after unload, even if the player leaves while load is yielding.
-    const session: RCleanupBin = {}
-    Observable.Lifecycle.player(session, function(bin, player)
-        bin.unload = function()
+    Observable.Lifecycle.player(function(_, player)
+        task.spawn(join, player)
+        return function()
             remove(player)
         end
-        task.spawn(join, player)
     end)
 end
 

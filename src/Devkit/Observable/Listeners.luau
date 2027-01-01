@@ -8,7 +8,7 @@
     Connection-based listeners shared by Value, Reactive and legacy imports.
 ]]
 
-const CleanupUtil = require(script.Parent.Parent.CleanupUtil)
+const Scope = require(script.Parent.Scope)
 
 export type ISource<T> = {
     get: () -> T,
@@ -19,22 +19,7 @@ export type IObservable<T> = {
     read Changed: { read Connect: (any, (T, T?) -> ()) -> any },
 }
 
-type Track = ((any) -> ())?
 const Changed = {}
-
--- Initial delivery runs before the caller receives its connection.
--- On failure we are the only ones who can disconnect it.
-const function initial(track: Track, handle: any, callback: any, ...: any)
-    if track then
-        callback(...)
-        return
-    end
-    const ok, err = pcall(callback, ...)
-    if not ok then
-        CleanupUtil.empty({ handle })
-        error(err, 0)
-    end
-end
 
 --[=[
     propertyChanged
@@ -46,7 +31,7 @@ end
     @param property -- Must name a readable property of the supplied instance.
     @return RBXScriptConnection -- Caller owns disconnection.
 ]=]
-function Changed.propertyChanged<T>(instance: Instance, property: string, callback: (new: T, old: T) -> (), skip: boolean?, track: Track)
+function Changed.propertyChanged<T>(instance: Instance, property: string, callback: (new: T, old: T) -> (), skip: boolean?)
     const instanceProperties = instance :: any
     local old = instanceProperties[property] :: T
     const connection = instance:GetPropertyChangedSignal(property):Connect(function()
@@ -55,11 +40,8 @@ function Changed.propertyChanged<T>(instance: Instance, property: string, callba
         old = new
         callback(new, previous)
     end)
-    if track then
-        track(connection)
-    end
     if not skip then
-        initial(track, connection, callback, old, old)
+        Scope.initial(connection, callback, old, old)
     end
     return connection
 end
@@ -80,8 +62,7 @@ function Changed.attributeChanged(
     instance: Instance,
     attribute: string,
     callback: (new: any, old: any) -> (),
-    skip: boolean?,
-    track: Track
+    skip: boolean?
 )
     local old = instance:GetAttribute(attribute)
     const connection = instance:GetAttributeChangedSignal(attribute):Connect(function()
@@ -90,11 +71,8 @@ function Changed.attributeChanged(
         old = new
         callback(new, previous)
     end)
-    if track then
-        track(connection)
-    end
     if not skip then
-        initial(track, connection, callback, old, old)
+        Scope.initial(connection, callback, old, old)
     end
     return connection
 end
@@ -114,8 +92,7 @@ end
 function Changed.anyAttributeChanged(
     instance: Instance,
     callback: (attribute: string, new: any, old: any) -> (),
-    skip: boolean?,
-    track: Track
+    skip: boolean?
 )
     const old = {}
     for attribute, value in instance:GetAttributes() do
@@ -129,12 +106,9 @@ function Changed.anyAttributeChanged(
         callback(attribute, new, previous)
     end)
 
-    if track then
-        track(connection)
-    end
     if not skip then
         for attribute, value in instance:GetAttributes() do
-            initial(track, connection, callback, attribute, value, old[attribute])
+            Scope.initial(connection, callback, attribute, value, old[attribute])
         end
     end
 
@@ -152,7 +126,7 @@ end
 
     @return RBXScriptConnection -- Caller owns disconnection.
 ]=]
-function Changed.valueChanged<T>(instance: ValueBase, callback: (new: T, old: T) -> (), skip: boolean?, track: Track)
+function Changed.valueChanged<T>(instance: ValueBase, callback: (new: T, old: T) -> (), skip: boolean?)
     local old = (instance :: any).Value :: T
     const connection = instance.Changed:Connect(function(new: any)
         const previous = old
@@ -160,11 +134,8 @@ function Changed.valueChanged<T>(instance: ValueBase, callback: (new: T, old: T)
         callback(new, previous)
     end)
 
-    if track then
-        track(connection)
-    end
     if not skip then
-        initial(track, connection, callback, old, old)
+        Scope.initial(connection, callback, old, old)
     end
     return connection
 end
@@ -181,15 +152,12 @@ end
 
     @error "MissingCleanup" -- source.changed must return a non-nil cleanup handle.
 ]=]
-function Changed.sourceChanged<T>(source: ISource<T>, callback: (new: T, old: T) -> (), skip: boolean?, track: Track)
+function Changed.sourceChanged<T>(source: ISource<T>, callback: (new: T, old: T) -> (), skip: boolean?)
     const cleanup = source.changed(callback)
-    assert(cleanup ~= nil, '[ObservableUtil] source.changed must return a bin-compatible cleanup')
+    assert(cleanup ~= nil, '[Observable] source.changed must return a cleanup handle')
 
-    if track then
-        track(cleanup)
-    end
     if not skip then
-        initial(track, cleanup, function()
+        Scope.initial(cleanup, function()
             const current = source.get()
             callback(current, current)
         end)
@@ -216,7 +184,7 @@ function Changed.observableChanged<T>(
 )
     const connection = observable.Changed:Connect(callback)
     if not skip then
-        initial(nil, connection, callback, observable.Value, nil)
+        Scope.initial(connection, callback, observable.Value, nil)
     end
     return connection
 end

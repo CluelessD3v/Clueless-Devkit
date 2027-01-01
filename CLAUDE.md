@@ -80,7 +80,7 @@ Use this format on any exported function with non-obvious behaviour or parameter
 
 ### Patterns
 
-**Bin pattern** — a bin is a plain table that works like a Janitor: you stash cleanup work into it (connections, threads, functions, instances) during setup, then call `CleanupUtil.empty(bin)` to run all of it at once. Pass the bin directly to `Observable.Reactive` and `Observable.Lifecycle`.
+**Bin pattern** — a bin is a plain table that works like a Janitor: you stash cleanup work into it (connections, threads, functions, instances) during setup, then call `CleanupUtil.empty(bin)` to run all of it at once. Store the subscriptions returned by `Observable.Reactive` and `Observable.Lifecycle` in that table.
 
 Keep a bin for as long as you need the things inside it. A player bin might
 last until the player leaves, while a menu bin might only last until the
@@ -99,8 +99,8 @@ const function inLobby(self: Types.PlayerFsm)
     end)
 
     const Reactive = Devkit.Observable.Reactive
-    Reactive.observeAttribute(self.bin, GameState, 'MatchState', function(stateBin, state)
-        Reactive.attributeChanged(stateBin, GameState, 'Timer', function(n)
+    self.bin.match = Reactive.observeAttribute(GameState, 'MatchState', function(scope, state)
+        scope.timer = Reactive.attributeChanged(GameState, 'Timer', function(n)
             -- Update the clock for this match.
         end)
     end)
@@ -130,15 +130,18 @@ The bin type is available from the main require as `Devkit.RCleanupBin`.
 
 ### `Devkit.Observable`
 
-Pass an owner bin first to `Observable.Lifecycle` and `Observable.Reactive`.
-Lifecycle callbacks receive a bin per object. Use `attributeChanged` or
-`propertyChanged` to update existing UI. Use `observeScoped`, `observeValue`,
-`observeAttribute` or `observeSource` when each update needs a fresh bin.
-The helpers register cleanup themselves. Put independent tasks in the bin.
+A scope is a plain table (`Devkit.Scope`). Save each subscription under a
+name, e.g. `scope.health = Reactive.attributeChanged(model, "HP", draw)`.
+Change listeners run immediately unless the last argument is `true`.
+`Lifecycle` callbacks get a scope per object and `Reactive.observe*`
+callbacks get one per delivery. They may return a function that runs
+after Observable cleans that scope. Both families return a stop function.
+Keep it unless you want to listen for the whole session. Register tasks
+and other resources in the scope before yielding.
 
 Create local values with `Devkit.Observable.new`. Calling `hp(50)` notifies
 observers. Use `hp(50, false)` to write silently. Store the connection from
-`hp.Observe` in the listener's bin and `hp.Destroy` in the owner's bin.
+`hp.Observe` in the listener's scope and `hp.Destroy` in the owner's scope.
 Use `Devkit.IReadable<T>` when a consumer just needs `Value` and `Observe`.
 
 ### `Devkit.ResumeAfter`
@@ -169,7 +172,7 @@ For function inputs, `assert(coroutine.yield())` propagates a callback error.
 
 If a label just needs to display the current round, use
 `Observable.Reactive.attributeChanged`. If each update starts a timer that
-you'll need to cancel, `Observable.Reactive.observeAttribute` gives you a bin
+you'll need to cancel, `Observable.Reactive.observeAttribute` gives you a scope
 for it. The equivalents for ValueObjects are `valueChanged` and
 `observeValue`.
 

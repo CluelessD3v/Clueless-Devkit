@@ -18,19 +18,18 @@ const Observable = Devkit.Observable
 const Controller = {}
 
 const INTERVAL = 1 / 12
-const session: Devkit.RCleanupBin = {}
 
-const function watchPlayer(bin: Devkit.RCleanupBin, player: Player)
+const function watchPlayer(scope: Devkit.Scope, player: Player)
     if player == Players.LocalPlayer then
         return
     end
-    Observable.Lifecycle.character(bin, player, function(characterBin, character)
-        characterBin.reset = function()
-            OffsetCamera.setLookAngles(character, nil)
-        end
-        Observable.Reactive.attributeChanged(characterBin, character, "OffsetCameraLook", function(angles)
+    scope.character = Observable.Lifecycle.character(player, function(characterScope, character)
+        characterScope.look = Observable.Reactive.attributeChanged(character, "OffsetCameraLook", function(angles)
             OffsetCamera.setLookAngles(character, angles)
         end)
+        return function()
+            OffsetCamera.setLookAngles(character, nil)
+        end
     end)
 end
 
@@ -41,10 +40,10 @@ end
     ======
 
     Watch current and future characters for the lifetime of the session.
-    Forget the character's spring on respawn and the player's bin on leave.
+    Forget the character's spring on respawn and stop following the player on leave.
 ]=]
 function Controller.onInit()
-    Observable.Lifecycle.player(session, watchPlayer)
+    Observable.Lifecycle.player(watchPlayer)
 end
 
 --[=[

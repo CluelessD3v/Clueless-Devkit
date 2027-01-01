@@ -5,141 +5,27 @@
     Author: Clueless_Dev (1761758398)
     Updated: 27/01/01
 
-    Pass the owner's cleanup bin first. Use a Changed helper to update
-    the same UI in place. Choose observeScoped, observeAttribute,
-    observeValue or observeSource when each change replaces resources.
-    Each setup gets a fresh bin and can yield. Replacement cancels suspended
-    setup. Register independent tasks and connections in the supplied bin.
+    Use a Changed helper for a label that updates in place. Each returns
+    its connection or source handle. Pass true last to skip the first call.
+
+    The observe helpers give each delivery a fresh scope and return a
+    stop function. Replacement cancels suspended setup, cleans the scope
+    and runs the optional cleanup function returned by your callback.
 ]]
 
 const CleanupUtil = require(script.Parent.Parent.CleanupUtil)
 const Changed = require(script.Parent.Listeners)
 const Value = require(script.Parent.Value)
 const Scope = require(script.Parent.Scope)
-type Bin = CleanupUtil.RCleanupBin
 export type ISource<T> = Changed.ISource<T>
 
-const Reactive = {}
-
---[=[
-    @tag Cleanup
-
-    propertyChanged
-    ===============
-
-    Deliver the current property unless skip is true.
-    Each initial callback receives the current value in both slots.
-]=]
-function Reactive.propertyChanged<T>(
-    owner: Bin,
-    instance: Instance, property: string,
-    callback: (current: T, previous: T) -> (),
-    skip: boolean?
-)
-    Scope.bind(owner, function(track, active)
-        Changed.propertyChanged(instance, property, function(current: T, previous: T)
-            if active() then
-                callback(current, previous)
-            end
-        end, skip, track)
-    end)
-end
-
---[=[
-    @tag Cleanup
-
-    attributeChanged
-    ================
-
-    Deliver the current attribute, including nil unless skip is true.
-    Each initial callback receives the current value in both slots.
-]=]
-function Reactive.attributeChanged(
-    owner: Bin,
-    instance: Instance, attribute: string,
-    callback: (current: any, previous: any) -> (),
-    skip: boolean?
-)
-    Scope.bind(owner, function(track, active)
-        Changed.attributeChanged(instance, attribute, function(current: any, previous: any)
-            if active() then
-                callback(current, previous)
-            end
-        end, skip, track)
-    end)
-end
-
---[=[
-    @tag Cleanup
-
-    anyAttributeChanged
-    ===================
-
-    Deliver each existing attribute unless skip is true.
-    Each initial callback receives the current value in both slots.
-]=]
-function Reactive.anyAttributeChanged(
-    owner: Bin,
-    instance: Instance,
-    callback: (attribute: string, current: any, previous: any) -> (),
-    skip: boolean?
-)
-    Scope.bind(owner, function(track, active)
-        Changed.anyAttributeChanged(instance, function(attribute, current: any, previous: any)
-            if active() then
-                callback(attribute, current, previous)
-            end
-        end, skip, track)
-    end)
-end
-
---[=[
-    @tag Cleanup
-
-    valueChanged
-    ============
-
-    Deliver the current ValueBase value unless skip is true.
-    Each initial callback receives the current value in both slots.
-]=]
-function Reactive.valueChanged<T>(
-    owner: Bin,
-    objectValue: ValueBase,
-    callback: (current: T, previous: T) -> (),
-    skip: boolean?
-)
-    Scope.bind(owner, function(track, active)
-        Changed.valueChanged(objectValue, function(current: T, previous: T)
-            if active() then
-                callback(current, previous)
-            end
-        end, skip, track)
-    end)
-end
-
---[=[
-    @tag Cleanup
-
-    sourceChanged
-    =============
-
-    Deliver the result of source.get() unless skip is true.
-    Each initial callback receives the current value in both slots.
-]=]
-function Reactive.sourceChanged<T>(
-    owner: Bin,
-    source: ISource<T>,
-    callback: (current: T, previous: T) -> (),
-    skip: boolean?
-)
-    Scope.bind(owner, function(track, active)
-        Changed.sourceChanged(source, function(current: T, previous: T)
-            if active() then
-                callback(current, previous)
-            end
-        end, skip, track)
-    end)
-end
+const Reactive = {
+    propertyChanged = Changed.propertyChanged,
+    attributeChanged = Changed.attributeChanged,
+    anyAttributeChanged = Changed.anyAttributeChanged,
+    valueChanged = Changed.valueChanged,
+    sourceChanged = Changed.sourceChanged,
+}
 
 --[=[
     @tag Cleanup
@@ -148,20 +34,19 @@ end
     ================
 
     Start with the current attribute, including nil. The first previous value
-    equals the current value. Each delivery ends the previous bin.
+    equals the current value. Each delivery ends the previous scope.
 ]=]
 function Reactive.observeAttribute(
-    owner: Bin,
     instance: Instance, attribute: string,
-    callback: (bin: Bin, current: any, previous: any) -> ()
+    callback: (scope: CleanupUtil.Scope, current: any, previous: any) -> ...Scope.Cleanup?
 )
-    Scope.bind(owner, function(track, active)
+    return Scope.bind(function(track, active)
         const mount = Scope.items(track, active)
-        Changed.attributeChanged(instance, attribute, function(current: any, previous: any)
-            mount(1, true, function(bin)
-                callback(bin, current, previous)
+        track(Changed.attributeChanged(instance, attribute, function(current: any, previous: any)
+            mount(1, true, function(scope)
+                return callback(scope, current, previous)
             end)
-        end, false, track)
+        end))
     end)
 end
 
@@ -172,20 +57,19 @@ end
     ============
 
     Start with the current ValueBase value. The first previous value
-    equals the current value. Each delivery ends the previous bin.
+    equals the current value. Each delivery ends the previous scope.
 ]=]
 function Reactive.observeValue<T>(
-    owner: Bin,
     objectValue: ValueBase,
-    callback: (bin: Bin, current: T, previous: T) -> ()
+    callback: (scope: CleanupUtil.Scope, current: T, previous: T) -> ...Scope.Cleanup?
 )
-    Scope.bind(owner, function(track, active)
+    return Scope.bind(function(track, active)
         const mount = Scope.items(track, active)
-        Changed.valueChanged(objectValue, function(current: T, previous: T)
-            mount(1, true, function(bin)
-                callback(bin, current, previous)
+        track(Changed.valueChanged(objectValue, function(current: T, previous: T)
+            mount(1, true, function(scope)
+                return callback(scope, current, previous)
             end)
-        end, false, track)
+        end))
     end)
 end
 
@@ -196,20 +80,19 @@ end
     =============
 
     Start with the result of source.get(). The first previous value
-    equals the current value. Each delivery ends the previous bin.
+    equals the current value. Each delivery ends the previous scope.
 ]=]
 function Reactive.observeSource<T>(
-    owner: Bin,
     source: ISource<T>,
-    callback: (bin: Bin, current: T, previous: T) -> ()
+    callback: (scope: CleanupUtil.Scope, current: T, previous: T) -> ...Scope.Cleanup?
 )
-    Scope.bind(owner, function(track, active)
+    return Scope.bind(function(track, active)
         const mount = Scope.items(track, active)
-        Changed.sourceChanged(source, function(current: T, previous: T)
-            mount(1, true, function(bin)
-                callback(bin, current, previous)
+        track(Changed.sourceChanged(source, function(current: T, previous: T)
+            mount(1, true, function(scope)
+                return callback(scope, current, previous)
             end)
-        end, false, track)
+        end))
     end)
 end
 
@@ -220,18 +103,17 @@ end
     =============
 
     Start with the current readable value. The first previous value
-    is nil. Each delivery ends the previous bin.
+    is nil. Each delivery ends the previous scope.
 ]=]
 function Reactive.observeScoped<T>(
-    owner: Bin,
     value: Value.IReadable<T>,
-    callback: (bin: Bin, current: T, previous: T?) -> ()
+    callback: (scope: CleanupUtil.Scope, current: T, previous: T?) -> ...Scope.Cleanup?
 )
-    Scope.bind(owner, function(track, active)
+    return Scope.bind(function(track, active)
         const mount = Scope.items(track, active)
         track(value.Observe(function(current: T, previous: T?)
-            mount(1, true, function(bin)
-                callback(bin, current, previous)
+            mount(1, true, function(scope)
+                return callback(scope, current, previous)
             end)
         end))
     end)

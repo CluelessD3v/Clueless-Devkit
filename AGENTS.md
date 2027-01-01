@@ -214,21 +214,24 @@ end
 
 ## Reactivity And Cleanup
 
-Pass an owner bin first to `Observable.Lifecycle` and `Observable.Reactive`.
-Lifecycle callbacks receive a bin per object. Use `attributeChanged` or
-`propertyChanged` to update existing UI. Use `observeScoped`, `observeValue`,
-`observeAttribute` or `observeSource` when each update needs a fresh bin.
-The helpers register cleanup themselves. Put independent tasks in the bin.
+A scope is a plain table (`Devkit.Scope`). Save each subscription under a
+name, e.g. `scope.health = Reactive.attributeChanged(model, "HP", draw)`.
+Change listeners run immediately unless the last argument is `true`.
+`Lifecycle` callbacks get a scope per object and `Reactive.observe*`
+callbacks get one per delivery. They may return a function that runs
+after Observable cleans that scope. Both families return a stop function.
+Keep it unless you want to listen for the whole session. Register tasks
+and other resources in the scope before yielding.
 
 Create local values with `Devkit.Observable.new`. Calling `hp(50)` notifies
 observers. Use `hp(50, false)` to write silently. Store the connection from
-`hp.Observe` in the listener's bin and `hp.Destroy` in the owner's bin.
+`hp.Observe` in the listener's scope and `hp.Destroy` in the owner's scope.
 Use `Devkit.IReadable<T>` when a consumer just needs `Value` and `Observe`.
 
 ```lua
 const Observable = Devkit.Observable
-Observable.Lifecycle.character(panelBin, player, function(bin, character)
-    Observable.Reactive.attributeChanged(bin, character, "Health", function(hp)
+panel.character = Observable.Lifecycle.character(player, function(scope, character)
+    scope.health = Observable.Reactive.attributeChanged(character, "Health", function(hp)
         label.Text = tostring(hp)
     end)
 end)

@@ -6,18 +6,18 @@
     Updated: 27/01/01
 
     Compatibility API for games that own individual connections or stop
-    functions. New code can pass a bin directly to Observable.Lifecycle
-    or Observable.Reactive. See docs/reactivity.md for migration examples.
+    functions. New code uses Observable.Lifecycle and Observable.Reactive.
+    See docs/reactivity.md for migration examples.
 ]]
 
 const Players = game:GetService("Players")
 const CollectionService = game:GetService("CollectionService")
-const CleanupUtil = require(script.Parent.CleanupUtil)
 const Changed = require(script.Parent.Observable.Listeners)
 const Util = require(script.Parent.Observable.Util)
 const Reactive = require(script.Parent.Observable.Reactive)
 const Scope = require(script.Parent.Observable.Scope)
-type Bin = CleanupUtil.RCleanupBin
+const CleanupUtil = require(script.Parent.CleanupUtil)
+type Bin = CleanupUtil.Scope
 export type ISource<T> = Changed.ISource<T>
 export type IObservable<T> = Changed.IObservable<T>
 
@@ -349,43 +349,19 @@ function ObservableUtil.descendant(ancestor: Instance, added: ((descendant: Inst
     return addedConnection, removedConnection
 end
 
-function ObservableUtil.observeSource<T>(source: ISource<T>, callback: (bin: Bin, new: T, old: T) -> ())
-    const owner: Bin = {}
-    Reactive.observeSource(owner, source, callback)
-    return function()
-        CleanupUtil.empty(owner)
-    end
-end
+ObservableUtil.observeSource = Reactive.observeSource
+ObservableUtil.observeValue = Reactive.observeValue
+ObservableUtil.observeAttribute = Reactive.observeAttribute
 
-function ObservableUtil.observeValue<T>(objectValue: ValueBase, callback: (bin: Bin, new: T, old: T) -> ())
-    const owner: Bin = {}
-    Reactive.observeValue(owner, objectValue, callback)
-    return function()
-        CleanupUtil.empty(owner)
-    end
-end
-
-function ObservableUtil.observeAttribute<T>(instance: Instance, attribute: string, callback: (bin: Bin, new: T, old: T) -> ())
-    const owner: Bin = {}
-    Reactive.observeAttribute(owner, instance, attribute, callback)
-    return function()
-        CleanupUtil.empty(owner)
-    end
-end
-
-function ObservableUtil.observeObservable<T>(observable: IObservable<T>, callback: (bin: Bin, new: T, old: T?) -> ())
-    const owner: Bin = {}
-    Scope.bind(owner, function(track, active)
+function ObservableUtil.observeObservable<T>(observable: IObservable<T>, callback: (bin: Bin, new: T, old: T?) -> ...Scope.Cleanup?)
+    return Scope.bind(function(track, active)
         const mount = Scope.items(track, active)
         track(Changed.observableChanged(observable, function(current: T, previous: T?)
             mount(1, true, function(bin)
-                callback(bin, current, previous)
+                return callback(bin, current, previous)
             end)
         end))
     end)
-    return function()
-        CleanupUtil.empty(owner)
-    end
 end
 
 return ObservableUtil

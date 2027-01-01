@@ -5,21 +5,46 @@
     Author: Clueless_Dev (1761758398)
     Updated: 27/01/01
 
-    A subscription belongs to the caller's bin. Each item it delivers owns
-    a separate bin so a replacement never inherits unfinished setup.
+    Each object or delivered value owns a plain table. Keep setup and
+    teardown bookkeeping separate so callbacks can use any field name.
 ]]
 
 const CleanupUtil = require(script.Parent.Parent.CleanupUtil)
-type Bin = CleanupUtil.RCleanupBin
-type Entry = { bin: Bin, worker: thread? }
+type Resources = CleanupUtil.Scope
+export type Cleanup = () -> ()
+type Entry = {
+    scope: Resources,
+    worker: thread?,
+    pending: Resources?,
+    destructor: Cleanup?,
+}
 type Entries = { [any]: Entry }
 
 const Scope = {}
+const workers: { [thread]: Entry } = {}
 
--- An observer can close its own panel during initial delivery, before
--- Connect has handed us anything to put in the panel's bin.
-function Scope.bind(owner: Bin, setup: (track: (any) -> (), active: () -> boolean) -> ())
-    const handles: Bin = {}
+-- While scope.hp = attributeChanged(...) is still evaluating, the
+-- connection exists only on the stack. Keep it reachable for cancellation
+-- if the initial callback yields inside a lifecycle or scoped observer.
+function Scope.initial(handle: any, callback: any, ...: any)
+    const entry = workers[coroutine.running()]
+    if entry then
+        const pending = entry.pending or {}
+        entry.pending = pending
+        table.insert(pending, handle)
+    end
+    const ok, err = pcall(callback, ...)
+    if entry and entry.pending then
+        table.remove(entry.pending)
+    end
+    if not ok then
+        CleanupUtil.empty({ handle })
+        error(err, 0)
+    end
+end
+
+function Scope.bind(setup: (track: (any) -> (), active: () -> boolean) -> ()): Cleanup
+    const handles: Resources = {}
     local alive = true
     const function stop()
         if alive then
@@ -47,23 +72,46 @@ function Scope.bind(owner: Bin, setup: (track: (any) -> (), active: () -> boolea
         end
     end
 
-    owner[stop] = stop
-    const ok, err = pcall(setup, track, function()
+    Scope.initial(stop, setup, track, function()
         return alive
     end)
-    if not ok then
-        owner[stop] = nil
-        stop()
-        error(err, 0)
-    end
+    return stop
 end
 
 const function retire(entry: Entry)
     const worker = entry.worker
     if worker and coroutine.status(worker) == "suspended" then
+        workers[worker] = nil
+        entry.worker = nil
         task.cancel(worker)
+        if entry.pending then
+            for _, handle in entry.pending do
+                table.insert(entry.scope, handle)
+            end
+            entry.pending = nil
+        end
+    elseif worker then
+        -- Setup can resume after a wait, replace itself and yield again.
+        -- It's still on the stack now. Let it return its destructor, or
+        -- cancel it once it suspends and collect any late assignments.
+        task.defer(function()
+            if entry.worker == worker and coroutine.status(worker) == "suspended" then
+                retire(entry)
+            end
+        end)
     end
-    CleanupUtil.empty(entry.bin)
+
+    -- Clear ownership before running user code. A cleanup can re-enter
+    -- this observer. The returned function always runs after the scope.
+    const destructor = entry.destructor
+    entry.destructor = nil
+    const ok, err = pcall(CleanupUtil.empty, entry.scope)
+    if destructor then
+        destructor()
+    end
+    if not ok then
+        error(err, 0)
+    end
 end
 
 -- Reserve the slot before cleaning the previous item. Cleanup can yield,
@@ -91,12 +139,12 @@ function Scope.items(track: (any) -> (), active: () -> boolean)
         end
     end)
 
-    const function mount(key: any, replace: boolean, setup: (Bin) -> ())
+    const function mount(key: any, replace: boolean, setup: (Resources) -> ...Cleanup?)
         const old = entries[key]
         if not active() or (old and not replace) then
             return
         end
-        const entry: Entry = { bin = {}, worker = nil }
+        const entry: Entry = { scope = {} }
         entries[key] = entry
         if old then
             retire(old)
@@ -108,16 +156,24 @@ function Scope.items(track: (any) -> (), active: () -> boolean)
         -- Only the scoped callback runs on this thread. Cancelling a
         -- suspended callback must never cancel the publisher or caller.
         const worker = coroutine.create(function()
-            const ok, err = pcall(setup, entry.bin)
+            const running = coroutine.running()
+            workers[running] = entry
+            const ok, result = pcall(setup, entry.scope)
+            workers[running] = nil
             entry.worker = nil
-            if not ok and entries[key] == entry then
-                entries[key] = nil
+            entry.pending = nil
+
+            if not ok or (result ~= nil and type(result) ~= "function") then
+                if entries[key] == entry then
+                    entries[key] = nil
+                end
+                retire(entry)
+                error(if ok then "[Observable] Expected a cleanup function or nil" else result, 0)
             end
+            entry.destructor = result
             if entries[key] ~= entry then
-                CleanupUtil.empty(entry.bin)
-            end
-            if not ok then
-                error(err, 0)
+                -- The callback replaced itself before returning.
+                retire(entry)
             end
         end)
         entry.worker = worker

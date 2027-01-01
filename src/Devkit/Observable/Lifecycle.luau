@@ -5,11 +5,10 @@
     Author: Clueless_Dev (1761758398)
     Updated: 27/01/01
 
-    Pass a bin and a callback to follow each matching object, including
-    those already present. The callback gets a child bin that ends when
-    the object leaves. Empty the owner's bin to stop watching all of them.
-    Setup can yield. Removal cancels suspended setup. Put any independent
-    connections or tasks you create in the child bin.
+    Each callback receives a plain scope and the object it belongs to.
+    Removal cancels suspended setup, cleans the scope and calls any
+    function you returned. Store the subscription's stop function if
+    you want to end observation before the session ends.
 ]]
 
 const CollectionService = game:GetService("CollectionService")
@@ -17,25 +16,23 @@ const Players = game:GetService("Players")
 const CleanupUtil = require(script.Parent.Parent.CleanupUtil)
 const Scope = require(script.Parent.Scope)
 const Util = require(script.Parent.Util)
-type Bin = CleanupUtil.RCleanupBin
-type Setup<T> = (Bin, T) -> ()
+type Setup<T> = (CleanupUtil.Scope, T) -> ...Scope.Cleanup?
 
 const Lifecycle = {}
 
 -- Subscribe before taking the snapshot. If a queued addition also appears
--- in the snapshot, the item's existing bin makes the second delivery a no-op.
+-- in the snapshot, the item's existing scope makes the second delivery a no-op.
 const function follow<T>(
-    owner: Bin,
     added: RBXScriptSignal,
     removed: RBXScriptSignal,
     snapshot: () -> {T},
     setup: Setup<T>
 )
-    Scope.bind(owner, function(track, active)
+    return Scope.bind(function(track, active)
         const mount, remove = Scope.items(track, active)
         const function add(item: T)
-            mount(item, false, function(bin)
-                setup(bin, item)
+            mount(item, false, function(scope)
+                return setup(scope, item)
             end)
         end
         track(removed:Connect(function(item)
@@ -52,11 +49,11 @@ end
     player
     ======
 
-    Give each player a bin until PlayerRemoving. Existing players can
+    Give each player a scope until PlayerRemoving. Existing players can
     yield independently while the rest of the server joins.
 ]=]
-function Lifecycle.player(owner: Bin, setup: Setup<Player>)
-    follow(owner, Players.PlayerAdded, Players.PlayerRemoving, function()
+function Lifecycle.player(setup: Setup<Player>)
+    return follow(Players.PlayerAdded, Players.PlayerRemoving, function()
         return Players:GetPlayers()
     end, setup)
 end
@@ -66,10 +63,10 @@ end
     =========
 
     Follow one player's current character across respawns. The character
-    bin ends on removal or replacement, whichever happens first.
+    scope ends on removal or replacement, whichever happens first.
 ]=]
-function Lifecycle.character(owner: Bin, player: Player, setup: Setup<Model>)
-    Scope.bind(owner, function(track, active)
+function Lifecycle.character(player: Player, setup: Setup<Model>)
+    return Scope.bind(function(track, active)
         const mount, remove = Scope.items(track, active)
         local current: Model? = nil
         const function add(character: Model)
@@ -77,8 +74,8 @@ function Lifecycle.character(owner: Bin, player: Player, setup: Setup<Model>)
                 return
             end
             current = character
-            mount(1, true, function(bin)
-                setup(bin, character)
+            mount(1, true, function(scope)
+                return setup(scope, character)
             end)
         end
 
@@ -102,11 +99,11 @@ end
     Start once the character's appearance is ready. Removing the
     character ends the wait even if its appearance never loads.
 ]=]
-function Lifecycle.appearance(owner: Bin, player: Player, setup: Setup<Model>)
-    Lifecycle.character(owner, player, function(bin, character)
+function Lifecycle.appearance(player: Player, setup: Setup<Model>)
+    return Lifecycle.character(player, function(scope, character)
         Util.yieldUntilAppearanceLoaded(character)
         if player.Character == character then
-            setup(bin, character)
+            return setup(scope, character)
         end
     end)
 end
@@ -117,8 +114,8 @@ end
 
     Follow direct children until they leave this parent.
 ]=]
-function Lifecycle.child(owner: Bin, parent: Instance, setup: Setup<Instance>)
-    follow(owner, parent.ChildAdded, parent.ChildRemoved, function()
+function Lifecycle.child(parent: Instance, setup: Setup<Instance>)
+    return follow(parent.ChildAdded, parent.ChildRemoved, function()
         return parent:GetChildren()
     end, setup)
 end
@@ -128,20 +125,20 @@ end
     ========
 
     Follow living Humanoids under the character, including replacements.
-    Death ends the bin even when the body stays in the game.
+    Death ends the scope even when the body stays in the game.
 ]=]
-function Lifecycle.humanoid(owner: Bin, character: Model, setup: Setup<Humanoid>)
-    Scope.bind(owner, function(track, active)
+function Lifecycle.humanoid(character: Model, setup: Setup<Humanoid>)
+    return Scope.bind(function(track, active)
         const mount, remove = Scope.items(track, active)
         const function add(child: Instance)
             if not child:IsA("Humanoid") or child.Health <= 0 then
                 return
             end
-            mount(child, false, function(bin)
-                table.insert(bin, child.Died:Once(function()
+            mount(child, false, function(scope)
+                table.insert(scope, child.Died:Once(function()
                     remove(child)
                 end))
-                setup(bin, child)
+                return setup(scope, child)
             end)
         end
         track(character.ChildRemoved:Connect(remove))
@@ -158,8 +155,8 @@ end
 
     Follow descendants until they leave this tree.
 ]=]
-function Lifecycle.descendant(owner: Bin, parent: Instance, setup: Setup<Instance>)
-    follow(owner, parent.DescendantAdded, parent.DescendantRemoving, function()
+function Lifecycle.descendant(parent: Instance, setup: Setup<Instance>)
+    return follow(parent.DescendantAdded, parent.DescendantRemoving, function()
         return parent:GetDescendants()
     end, setup)
 end
@@ -168,10 +165,10 @@ end
     tag
     ===
 
-    Keep one bin per instance while CollectionService reports the tag.
+    Keep one scope per instance while CollectionService reports the tag.
 ]=]
-function Lifecycle.tag(owner: Bin, tag: string, setup: Setup<Instance>)
-    follow(owner, CollectionService:GetInstanceAddedSignal(tag), CollectionService:GetInstanceRemovedSignal(tag), function()
+function Lifecycle.tag(tag: string, setup: Setup<Instance>)
+    return follow(CollectionService:GetInstanceAddedSignal(tag), CollectionService:GetInstanceRemovedSignal(tag), function()
         return CollectionService:GetTagged(tag)
     end, setup)
 end
@@ -182,13 +179,13 @@ end
 
     Follow a single instance for as long as it carries the tag in the game.
 ]=]
-function Lifecycle.tagInstance(owner: Bin, instance: Instance, tag: string, setup: Setup<Instance>)
-    Scope.bind(owner, function(track, active)
+function Lifecycle.tagInstance(instance: Instance, tag: string, setup: Setup<Instance>)
+    return Scope.bind(function(track, active)
         const mount, remove = Scope.items(track, active)
         const function add(other: Instance)
             if other == instance then
-                mount(instance, false, function(bin)
-                    setup(bin, instance)
+                mount(instance, false, function(scope)
+                    return setup(scope, instance)
                 end)
             end
         end
@@ -208,10 +205,10 @@ end
     team
     ====
 
-    Each team member keeps their bin until they leave the team.
+    Each team member keeps their scope until they leave the team.
 ]=]
-function Lifecycle.team(owner: Bin, team: Team, setup: Setup<Player>)
-    follow(owner, team.PlayerAdded, team.PlayerRemoved, function()
+function Lifecycle.team(team: Team, setup: Setup<Player>)
+    return follow(team.PlayerAdded, team.PlayerRemoved, function()
         return team:GetPlayers()
     end, setup)
 end
