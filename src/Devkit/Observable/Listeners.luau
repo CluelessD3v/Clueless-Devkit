@@ -5,7 +5,7 @@
     Author: Clueless_Dev (1761758398)
     Updated: 27/01/01
 
-    Connection-based listeners shared by Value, Reactive and legacy imports.
+    Value, Reactive and Stat share these connection-based listeners.
 ]]
 
 const Scope = require(script.Parent.Scope)
@@ -14,7 +14,7 @@ export type ISource<T> = {
     get: () -> T,
     changed: (handler: (current: T, previous: T) -> ()) -> any,
 }
-export type IObservable<T> = {
+type IObservable<T> = {
     Value: T,
     read Changed: { read Connect: (any, (T, T?) -> ()) -> any },
 }

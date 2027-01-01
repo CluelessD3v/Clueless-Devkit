@@ -164,7 +164,7 @@ Write the messages in the feature's `Network.zap`. Run `Zap.bat` to generate the
 ## NamedSignal
 **Path:** `ReplicatedStorage.Devkit.NamedSignal`
 
-Creates local signals whose callback parameters can be named through function types. ObservableValue and StateMachine use it internally. Store returned connections in a cleanup bin, and destroy the signal when its owner is done.
+Creates local signals whose callback parameters can be named through function types. Observable and StateMachine use it internally. Store returned connections in a cleanup bin, and destroy the signal when its owner is done.
 
 ---
 

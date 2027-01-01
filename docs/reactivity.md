@@ -355,8 +355,18 @@ Otherwise save it in the panel's scope.
 
 ## Migrating existing code
 
-**Check callable writes before upgrading.** The old import paths
-still work, but `health(50)` now notifies listeners. Use
+The `ObservableValue` and `ObservableUtil` modules have been removed.
+Use `Devkit.Observable` for both. If you need the writable value type,
+require the module directly in your script.
+
+```lua
+const Observable = require(game:GetService("ReplicatedStorage").Devkit.Observable)
+type Health = Observable.ObservableValue<number>
+```
+
+Use `Devkit.IReadable<number>` when you only need `Value` and `Observe`.
+
+**Check callable writes before upgrading.** `health(50)` now notifies listeners. Use
 `health(50, false)` when you deliberately need a silent write.
 The next change uses 50 as the previous value. Until then, the
 label and anything derived from health can still show the old result.
@@ -373,7 +383,7 @@ two tables on `Devkit.Observable`.
 | `Lifecycle.character(panel, player, setup)` | `panel.character = Lifecycle.character(player, setup)` |
 
 `Devkit.Scope` and `Devkit.RCleanupBin` describe the same plain table.
-The older `ObservableUtil` imports still work. When moving from
+When moving from
 `ObservableUtil.character(player, added, removed)`, put the work from
 `added` in the new setup callback and return a function that does
 the work from `removed`.
