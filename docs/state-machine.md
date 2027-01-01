@@ -57,17 +57,21 @@ what made the difference.
 
 ## Who cancels the hit?
 
-Here's the part of the controller that runs when we enter `Attacking`.
+Let's write `Attacking` with an ordinary `task.delay`. We want the
+machine to cancel the timer if we leave early, so we'll give the thread
+that `task.delay` returns to `state.add`.
 
 ```lua
 Attacking = function(ctx, state, attack)
     const previous = ctx.speed
     ctx.speed = 0
 
-    state.delay(attack.windup, function()
+    const hit = task.delay(attack.windup, function()
         attack.onHit(attack.damage.amount, attack.damage.knockback)
         state.enter("Recovering", attack.recovery)
     end)
+
+    state.add(hit)
 
     return function()
         ctx.speed = previous
@@ -80,8 +84,10 @@ table. `attack` is the one we passed to `enter` for this particular
 swing.
 
 We call `state` a **scope**. It keeps track of everything we ask the
-machine to clean up for this swing. By using `state.delay` we've asked
-it to cancel the timer if we leave `Attacking` before the hit lands.
+machine to clean up for this swing. In this case, that's one timer.
+You can also give `state.add` a connection, an instance, a cleanup
+function or a bin. Only give it an instance if you want it destroyed
+when you leave.
 
 What about the character's speed? We set it to zero. How does the
 machine know what to put it back to?
@@ -140,6 +146,12 @@ the damage. We can pass `onHit` here because the controller and the code
 calling it run on the same side of the network.
 
 ## Putting the controller together
+
+The [controller](../tests/StateMachine/CombatController.luau) uses
+`state.delay` wherever we start a timer. For our one hit, you can use
+either version. Both cancel the pending hit if the character gets
+stunned. The difference [matters more for a state that starts lots of
+timers](#why-have-statedelay-at-all).
 
 Let's put the attack into the table with the other three states. The
 annotation on `states` gives Luau enough information to fill in the
@@ -227,7 +239,82 @@ write to `ctx` after a wait or a callback that might have ended the
 attack, check `state.isActive()` first. Checking the name alone can fool
 you. The character could already be halfway through a *different* swing.
 
-## What else stops when I leave?
+## When is state.add enough?
+
+If all you need is to cancel a timer or disconnect a listener when you
+leave, `state.add` is enough. **All three helpers are optional.** You
+can mix them with `state.add` in the same function.
+
+### Why have state.delay at all?
+
+Imagine the sword leaves a patch of fire on the ground for a minute.
+Every time someone walks through it, we start a short timer. With
+`state.add(task.delay(...))`, the fire keeps a reference to each thread
+until it goes out, even if the timer finished almost a minute ago.
+
+`state.delay` removes each thread from the list as soon as its callback
+finishes. For a single sword swing, I'd pick whichever reads better.
+For a busy patch of fire, I'd use `state.delay`.
+
+### What about state.spawn?
+
+Let's say a character standing in that fire loses five health every
+second. If we add `health` to our context and `Burning` to `Moves`,
+we can write the state like this.
+
+```lua
+Burning = function(ctx, state)
+    state.add(task.spawn(function()
+        while true do
+            task.wait(1)
+            ctx.health -= 5
+        end
+    end))
+end,
+```
+
+This works. The first thing the thread does is wait, so `task.spawn`
+returns and we register the thread before it deals any damage.
+
+Now move the damage above the wait. The first hit happens **before
+`state.add` even gets called**. If that hit kills the character and
+destroys the machine, the machine doesn't know about the thread yet.
+It'll try to cancel it when `state.add` finally gets it, but anything
+the thread did in the meantime has already happened.
+
+`state.spawn` registers the thread before it starts and drops the
+reference when it finishes. Here's how I'd write the version that deals
+damage immediately, assuming `ctx.takeDamage` handles death too.
+
+```lua
+Burning = function(ctx, state)
+    state.spawn(function()
+        while state.isActive() do
+            ctx.takeDamage(5)
+            if not state.isActive() then
+                return
+            end
+            task.wait(1)
+        end
+    end)
+end,
+```
+
+Why check again after the hit? Roblox can't cancel the currently
+running thread in the middle of `takeDamage`. If the character died,
+we can return right there instead of waiting for the next tick.
+
+### Why use state.on instead of Connect?
+
+`state.add(signal:Connect(callback))` disconnects the listener when you
+leave. That's usually all you need. But what if the signal fired a
+moment ago and the callback is halfway through a `task.wait()`?
+
+Disconnecting stops future calls. The one that's already waiting can
+still wake up. `state.on` tracks those calls too, so the machine can
+try to cancel them when you leave.
+
+## Timing the hit with an animation
 
 Say you now have an animation with a marker named `Hit`. You'd probably
 prefer to move the marker in the animation editor whenever you change the
@@ -273,15 +360,15 @@ thread. If a typed state fails to start, the machine cleans up what
 you've registered so far. It can't restore a speed you changed if the
 function failed before returning its cleanup.
 
-A plain `task.delay`, `task.defer`, `task.spawn` or `:Connect()` creates
-work the machine can't see, even inside a callback it started for you.
-Use the helpers each time you start work. If another library hands you a
-connection, thread, instance, cleanup function or bin, you can give it to
-`state.add`. Only hand over an instance if you want it destroyed on exit.
+Whichever style you pick, register each task or connection you want the
+machine to clean up. For example, if you call `task.defer` inside
+`state.spawn`, the deferred task is a separate thread. You can register
+it with `state.add(task.defer(callback))`.
 
-On exit the machine marks the scope inactive, disconnects its listeners
-and tries to cancel its pending tasks. It then cleans up the things you
-added in order, including the function you returned. If you pass a bin to
+On exit the machine marks the scope inactive, disconnects listeners
+from `state.on` and tries to cancel tasks the helpers started. It then
+cleans up `state.add` registrations in order and runs the function you
+returned. If you pass a bin to
 `state.add`, keep its cleanup functions short and make sure they don't
 throw. An error can prevent `CleanupUtil` from reaching the other items
 in that bin.

@@ -198,10 +198,14 @@ happens in the lobby, during a match and when the match ends.
 - Use `StateMachine.wrapSource` if something else decides the state
   and you need to follow it.
 
-In a typed state, use `state.on`, `state.delay` or `state.spawn` for work
-that should stop when you leave. Register other resources with
-`state.add`. You can return a function to undo changes such as a temporary
-speed boost. Neither the state function nor its cleanup may yield.
+In a typed state, give `state.add` the resources you want cleaned up when
+you leave. You can also return a function to undo a temporary change.
+Neither setup nor cleanup may yield.
+
+The [helpers](docs/state-machine.md#when-is-stateadd-enough) are optional.
+Use `state.spawn` if the thread needs to be registered before it starts,
+`state.delay` if you want to release finished timers as you go, and
+`state.on` if a listener might still be waiting when you disconnect it.
 
 ### `SpringInstance`
 

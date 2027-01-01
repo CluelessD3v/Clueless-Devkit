@@ -88,9 +88,10 @@ there. For example, stunning a character should cancel their pending hit.
 
 The [combat controller](../../../../docs/state-machine.md) uses
 `StateMachine.typed` because an attack and a stun take different arguments.
-Keep setup and cleanup free of waits. Use `state.on`, `state.spawn` and
-`state.delay` so the machine can stop those callbacks when the state ends.
-Register other resources with `state.add`.
+Keep setup and cleanup free of waits. Register tasks and connections
+with `state.add`. The [optional helpers](../../../../docs/state-machine.md#when-is-stateadd-enough)
+can register a thread before it runs (`state.spawn`), release completed
+timers (`state.delay`) or track suspended listeners (`state.on`).
 
 With `StateMachine.new`, you change states yourself. With
 `StateMachine.wrapSource`, you follow a value someone else controls.

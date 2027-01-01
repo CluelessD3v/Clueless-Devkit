@@ -11,10 +11,10 @@
 	Say it takes half a second for a sword swing to land. What happens
 	if someone stuns you a quarter of a second in?
 
-	With StateMachine.typed, you can schedule the hit with state.delay
-	inside Attacking. If you switch to Stunned before the hit lands,
-	the machine cancels the timer for you. If you also slowed the
-	character down, return a function that restores their speed.
+	In a typed state, give the hit timer to state.add. If you switch
+	from Attacking to Stunned before the hit lands, the machine cancels
+	the timer for you. If you also slowed the character down, return a
+	function that restores their speed.
 
 	The handy bit is that you can write Stunned without knowing how
 	to cancel a single attack.
@@ -97,9 +97,14 @@ type Cleanup = () -> ()
 export type IScope<M> = {
 	enter: Enter<M>,
 	isActive: () -> boolean,
+	-- Give add the resource you want cleaned up when you leave.
 	add: (resource: Instance | RBXScriptConnection | thread | Cleanup | CleanupUtil.RCleanupBin) -> (),
+	-- Unlike disconnecting alone, on also tracks callbacks that are waiting.
 	on: (signal: RBXScriptSignal, callback: (...any) -> ()) -> RBXScriptConnection,
+	-- task.spawn can run your callback before add gets the thread.
+	-- spawn registers it first and drops it when the callback finishes.
 	spawn: (callback: () -> ()) -> (),
+	-- Useful when many short timers finish before the state ends.
 	delay: (seconds: number, callback: () -> ()) -> (),
 }
 
@@ -510,8 +515,12 @@ end
 
 	Call `machine.start("Idle")` to enter the first state. Each handler
 	receives the shared context, a fresh scope and the arguments for that
-	state. Use `state.on`, `state.delay` and `state.spawn` for work that
-	should stop when you leave. You can also return a cleanup function.
+	state. Give `state.add` any tasks and connections that should stop
+	when you leave. You can also return a cleanup function.
+
+	The helpers are optional. Use `state.spawn` to register a thread before
+	it runs, `state.delay` to release finished timers as you go and
+	`state.on` to track callbacks that might still be waiting on exit.
 
 	Neither the handler nor its cleanup may yield. Asking for the same
 	state twice in a row won't restart it, even if the arguments change.

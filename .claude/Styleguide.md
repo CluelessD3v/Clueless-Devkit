@@ -313,6 +313,10 @@ In the example above, we have to remember to empty `roundBin` even
 when the match ends early. Let's put the server in charge of the round
 and let a [state machine](../docs/state-machine.md) handle that cleanup.
 
+The example uses `state.delay` and `state.on`. You can also keep using
+`task.delay` and `:Connect()` and give their return values to `state.add`.
+See [when to use the helpers](../docs/state-machine.md#when-is-stateadd-enough).
+
 Only `match` needs a duration. We can give it 120 seconds when we leave
 the lobby and Luau will catch us if we forget the number. Here,
 `tickHazards` is the update function we passed to `PostSimulation` above.
