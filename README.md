@@ -309,3 +309,5 @@ example without installing Zap.
 4. [Working on a feature](src/Game/README.md) covers nested features,
    [player data](src/Game/README.md#player-data) and the
    [shoulder camera](src/Game/README.md#looking-over-your-shoulder).
+5. [State machines](docs/state-machine.md) follows a sword swing through
+   a stun, typed payloads and cleanup.

@@ -181,6 +181,11 @@ Use `ObservableUtil.attributeChanged` for a simple reaction and
 `ObservableUtil.observeAttribute` when each reaction creates resources.
 Use a state machine when the behavior has named states and transitions.
 
+Use [`StateMachine.typed`](docs/state-machine.md) for a different payload per state.
+Annotate the handler table with `StateMachine.States<Context, Moves>`. Own
+work with `state.on`, `state.delay`, `state.spawn` and `state.add`. Setup
+and returned cleanup must never yield. Raw tasks require explicit ownership.
+
 `StateMachine.new` owns its state; `StateMachine.wrapSource` follows an external
 source. Both use `CleanupUtil` to empty the active state's bin before the next
 state body runs. The same observer choices exist for ValueObjects through

@@ -1,34 +1,15 @@
+--!strict
 --[[
 	StateMachine (Shared)
 	=====================
 	Author: Clueless_Dev (1761758398)
-	Updated: 26/12/02
+	Updated: 27/01/01
 
-	Runs one body per state, and empties that body's cleanup bin before the next
-	one runs.
+	One queue runs transitions in order. A body can request another state
+	without nesting the next body inside its own setup.
 
-	Every transition runs its body, exactly once, in the order the transitions
-	were decided -- `docs/adr/0004-every-transition-runs-its-body.md`. Transitions
-	are queued and drained by one pump, so `enterState` from inside a body
-	appends and returns rather than dispatching beneath itself: the body
-	finishes, and the next state is entered after it. Nothing is skipped and
-	nothing nests.
-
-	A body is a setup function. It registers what its state owns into `self.bin`
-	and returns; anything with a duration goes into the bin as a task or a
-	connection for the next transition to clean up. A body that yields is a
-	mistake the pump raises on, because the pump owns the thread it runs on.
-
-	Truth lives in one of two places and the type says which. A `DriverFsm` owns
-	its state and is the only thing that changes it. A `FollowerFsm` follows a
-	source that owns it elsewhere -- a replica -- and cannot be driven at all. A
-	caller that wants the state published to an attribute writes it from
-	`changed`.
-
-	Both constructors return the machine this module actually builds. A caller
-	whose machine carries more than that -- its own verbs, a transition pack --
-	names it in a cast at the call site, and the cast is checked: a machine
-	widens only into one it already satisfies.
+	Use typed for per-state payloads and scoped work. new and wrapSource
+	keep the original self.bin contract for drivers and followers.
 ]]
 
 const NamedSignal = require(script.Parent.NamedSignal)
@@ -84,6 +65,60 @@ export type StateSource<V, A... = ()> = {
 	changed: (handler: (current: V, previous: V?, A...) -> ()) -> any,
 }
 
+-- Each field is a payload signature. Prepending the literal key gives one
+-- overload per state. A union of keys and a union of payloads lose that pairing.
+type function Enter(moves: type)
+	assert(moves:is("table") and not moves:indexer(), "Expected a record of state signatures")
+	const overloads: {type} = {}
+	for name, field in moves:properties() do
+		const signature = field.read
+		assert(signature and signature:is("function"), "Each state needs a function signature")
+		const params = signature:parameters()
+		const head = params.head or {} :: {type}
+		table.insert(head, 1, name)
+		params.head = head
+		table.insert(overloads, types.newfunction(params))
+	end
+	assert(#overloads > 0, "Provide at least one state")
+	return if #overloads == 1 then overloads[1] else types.intersectionof(table.unpack(overloads))
+end
+
+-- Derive the body parameters from the same signature. A variadic return
+-- allows ordinary functions with no return as well as an exit callback.
+type function Bodies(ctx: type, scope: type, moves: type, cleanup: type)
+	const result = types.newtable()
+	for name, field in moves:properties() do
+		const params = (field.read :: type):parameters()
+		const head = params.head or {} :: {type}
+		table.insert(head, 1, scope)
+		table.insert(head, 1, ctx)
+		params.head = head
+		result:setproperty(name, types.newfunction(params, {tail = cleanup}))
+	end
+	return result
+end
+
+type Cleanup = () -> ()
+
+export type IScope<M> = {
+	enter: Enter<M>,
+	isActive: () -> boolean,
+	add: (resource: Instance | RBXScriptConnection | thread | Cleanup | CleanupUtil.RCleanupBin) -> (),
+	on: (signal: RBXScriptSignal, callback: (...any) -> ()) -> RBXScriptConnection,
+	spawn: (callback: () -> ()) -> (),
+	delay: (seconds: number, callback: () -> ()) -> (),
+}
+
+export type States<C, M> = Bodies<C, IScope<M>, M, Cleanup?>
+
+export type IMachine<M> = {
+	start: Enter<M>,
+	enter: Enter<M>,
+	current: () -> keyof<M>?,
+	changed: NamedSignal.GenericSignal<(keyof<M>, keyof<M>?, ...unknown)>,
+	destroy: () -> (),
+}
+
 type QueueEntry<V> = {
 	state: V,
 	args: { n: number, [number]: any },
@@ -93,6 +128,130 @@ type Control<V> = {
 	enqueue: (state: V, ...any) -> (),
 	isStarted: () -> boolean,
 }
+
+-- Run setup and teardown without ever parking the queue. A bad disposer
+-- must not prevent the remaining resources from being released.
+const function runSync(label: string, callback: (...any) -> ...any, ...: any): (boolean, any)
+	const worker = coroutine.create(callback)
+	const ok, result = coroutine.resume(worker, ...)
+	if not ok then
+		task.spawn(error, `[StateMachine] {label} errored: {result}\n{debug.traceback(worker)}`)
+		return false, nil
+	end
+	if coroutine.status(worker) ~= "dead" then
+		const trace = debug.traceback(worker)
+		pcall(task.cancel, worker)
+		task.spawn(error, `[StateMachine] {label} yielded. Use state.spawn or state.delay.\n{trace}`)
+		return false, nil
+	end
+	return true, result
+end
+
+-- A callback may transition its own machine. Roblox cannot cancel the
+-- current thread or a running parent. Retry once when that stack unwinds.
+const function cancel(worker: thread)
+	if coroutine.status(worker) ~= "dead" and not pcall(task.cancel, worker) then
+		task.defer(function()
+			if coroutine.status(worker) ~= "dead" then
+				pcall(task.cancel, worker)
+			end
+		end)
+	end
+end
+
+const function dispose(resource: any)
+	if type(resource) == "thread" then
+		cancel(resource)
+	elseif type(resource) == "function" then
+		runSync("cleanup", resource)
+	else
+		runSync("resource cleanup", CleanupUtil.empty, {resource})
+	end
+end
+
+-- One scope per entry, including A -> B -> A. Checking the name alone
+-- would let callbacks from the first A mutate the second visit.
+const function openScope(enter: (string, ...any) -> ())
+	local active = true
+	const connections: {RBXScriptConnection} = {}
+	const pending: {[thread]: boolean} = {}
+	const resources: {any} = {}
+	const scope = {}
+
+	function scope.isActive()
+		return active
+	end
+
+	function scope.enter(name: string, ...: any)
+		if active then
+			enter(name, ...)
+		end
+	end
+
+	function scope.add(resource: any)
+		if not active then
+			dispose(resource)
+			return
+		end
+		table.insert(resources, resource)
+	end
+
+	-- Register before scheduling. spawn can run immediately, yield, or
+	-- destroy its own machine before task.spawn returns.
+	const function schedule(seconds: number?, callback: (...any) -> (), ...: any)
+		if not active then
+			return
+		end
+		const worker = coroutine.create(function(...: any)
+			const ok, err = pcall(callback, ...)
+			pending[coroutine.running()] = nil
+			if not ok then
+				error(err, 0)
+			end
+		end)
+		pending[worker] = true
+		if seconds == nil then
+			task.spawn(worker, ...)
+		else
+			task.delay(seconds, worker, ...)
+		end
+	end
+
+	function scope.spawn(callback: () -> ())
+		schedule(nil, callback)
+	end
+
+	function scope.delay(seconds: number, callback: () -> ())
+		schedule(seconds, callback)
+	end
+
+	function scope.on(signal: RBXScriptSignal, callback: (...any) -> ())
+		assert(active, "[StateMachine] Cannot connect to an expired scope")
+		const connection = signal:Connect(function(...)
+			schedule(nil, callback, ...)
+		end)
+		table.insert(connections, connection)
+		return connection
+	end
+
+	const function close()
+		active = false
+		for _, connection in connections do
+			connection:Disconnect()
+		end
+		table.clear(connections)
+		for worker in pending do
+			cancel(worker)
+		end
+		table.clear(pending)
+		for _, resource in resources do
+			dispose(resource)
+		end
+		table.clear(resources)
+	end
+
+	return scope, close
+end
 
 --[[
 	Builds the parts every machine has and hands back the machine alongside the
@@ -106,7 +265,8 @@ const function build<C, V, S>(
 	initialState: V,
 	context: C,
 	states: { [V]: State<S> },
-	binRoot: { [any]: any }
+	binRoot: { [any]: any },
+	typed: boolean?
 ): (any, Control<V>)
 	const self = {
 		context = context,
@@ -122,38 +282,16 @@ const function build<C, V, S>(
 	local destroyed = false
 	local draining = false
 
-	--[[
-		Runs one body on a thread of its own, so a yield is caught here rather
-		than silently outliving the state that started it.
+	local closeScope: Cleanup? = nil
 
-		The pump owns this thread. A body that parks would either stall the queue
-		behind it or wake to a machine that has moved on, and a half-run body
-		leaves half a bin -- some of what the state owns registered for cleanup
-		and the rest of it not. Failing the transition loudly is the better of
-		the two.
-	]]
-	const function runBody(stateFn: State<S>, state: V)
-		const thread = coroutine.create(stateFn)
-		const ok, err = coroutine.resume(thread, self)
-
-		if not ok then
-			task.spawn(
-				error,
-				`[StateMachine] {tostring(state)} errored: {err}\n{debug.traceback(thread)}`
-			)
-
-			return
+	const function exit()
+		const close = closeScope
+		closeScope = nil
+		if close then
+			close()
+		elseif not typed then
+			CleanupUtil.empty(self.bin)
 		end
-
-		if coroutine.status(thread) == "dead" then
-			return
-		end
-
-		pcall(task.cancel, thread)
-		task.spawn(
-			error,
-			`[StateMachine] {tostring(state)} yielded; a body registers into the bin and returns\n{debug.traceback(thread)}`
-		)
 	end
 
 	--[[
@@ -178,16 +316,36 @@ const function build<C, V, S>(
 			entered = true
 			currentState = entry.state
 
-			CleanupUtil.empty(self.bin)
+			exit()
+			if destroyed then
+				break
+			end
 
 			-- Fired before the body, so a listener reading the machine back sees
 			-- the state whose body is about to start, and fired whether or not
 			-- there is a body: the transition happened either way.
 			self.changed:Fire(entry.state, previous, table.unpack(entry.args, 1, entry.args.n))
 
+			if destroyed then
+				break
+			end
+
 			const stateFn = states[entry.state]
-			if stateFn then
-				runBody(stateFn, entry.state)
+			if typed then
+				const scope, close = openScope(self.enter)
+				closeScope = close
+				const ok, cleanup = runSync(tostring(entry.state), stateFn :: any, context, scope,
+					table.unpack(entry.args, 1, entry.args.n))
+				if not ok then
+					exit()
+				elseif type(cleanup) == "function" then
+					scope.add(cleanup)
+				elseif cleanup ~= nil then
+					exit()
+					task.spawn(error, "[StateMachine] Expected a cleanup function or nil")
+				end
+			elseif stateFn then
+				runSync(tostring(entry.state), stateFn :: any, self)
 			end
 		end
 
@@ -197,6 +355,10 @@ const function build<C, V, S>(
 	const function enqueue(state: V, ...: any)
 		if destroyed then
 			return
+		end
+
+		if typed then
+			assert(type(states[state]) == "function", `[StateMachine] Unknown state {tostring(state)}`)
 		end
 
 		-- Compared against the tail rather than the running state, so a burst
@@ -223,13 +385,19 @@ const function build<C, V, S>(
 		and several callers hold that machine in an upvalue their bodies read
 		back. `start()` is where they say the wiring is done.
 	]]
-	function self.start()
+	function self.start(name: any, ...: any)
 		if started or destroyed then
 			return
 		end
+		if typed then
+			assert(type(states[name]) == "function", `[StateMachine] Unknown initial state {tostring(name)}`)
+		end
 		started = true
 
-		table.insert(queue, { state = currentState, args = table.pack() })
+		table.insert(queue, {
+			state = if typed then name else currentState,
+			args = if typed then table.pack(...) else table.pack(),
+		})
 		drain()
 	end
 
@@ -242,6 +410,10 @@ const function build<C, V, S>(
 		-- Cleared rather than drained: what is queued was decided for a machine
 		-- that was still running.
 		table.clear(queue)
+		self.changed:Destroy()
+		if typed then
+			exit()
+		end
 		CleanupUtil.empty(binRoot)
 	end
 
@@ -368,6 +540,33 @@ function StateMachine.wrapSource<C, V, S, A...>(
 	end))
 
 	return (self :: any) :: FollowerFsm<C, V, A...>
+end
+
+--[=[
+	@tag Cleanup
+
+	typed
+	=====
+
+	Declare a record of payload signatures and annotate the handler table with
+	`States<Context, Moves>`. Call `StateMachine.typed<<Context, Moves>>(ctx, states)`
+	and supply the initial name and payload to `start`. See docs/state-machine.md.
+
+	Setup and returned cleanup must finish synchronously. Use the entry's
+	`on`, `spawn`, `delay` and `add` for work that should stop on exit.
+	Repeated requests for the same state are ignored even with new arguments.
+	An untyped caller is responsible for validating payloads at runtime.
+]=]
+function StateMachine.typed<C, M>(context: C, states: States<C, M>): IMachine<M>
+	const self, control = build(nil :: any, context, states :: any, {}, true)
+
+	function self.enter(name: string, ...: any)
+		assert(control.isStarted(), "[StateMachine] Call start before enter")
+		control.enqueue(name, ...)
+	end
+
+	self.current = self.getCurrentState
+	return self
 end
 
 return StateMachine

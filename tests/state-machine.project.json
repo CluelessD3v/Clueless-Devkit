@@ -1,0 +1,8 @@
+{
+  "name": "StateMachineTests",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "Devkit": { "$path": "../src/Devkit" } },
+    "ServerStorage": { "Tests": { "$path": "StateMachine" } }
+  }
+}

@@ -83,7 +83,7 @@ Use one name per source. A modifier with a `duration` expires after that many se
 ## StateMachine
 **Path:** `ReplicatedStorage.Devkit.StateMachine`
 
-State lifetimes use `CleanupUtil` bins. Use `ObservableUtil.attributeChanged` for simple reactions and `ObservableUtil.observeAttribute` when each reaction owns resources. For named states, `StateMachine.new` owns state and `StateMachine.wrapSource` follows an external source. Each transition cleans the previous state bin before running the next state body.
+State lifetimes use `CleanupUtil` bins. Use `ObservableUtil.attributeChanged` for simple reactions and `ObservableUtil.observeAttribute` when each reaction owns resources. Use `StateMachine.typed<<Context, Moves>>(ctx, states)` with `StateMachine.States<Context, Moves>` for per-state payloads. Own callbacks with `state.on`, `state.spawn` or `state.delay` and return synchronous cleanup. See [the combat example](../../../../docs/state-machine.md). For manual bins, `StateMachine.new` owns state and `StateMachine.wrapSource` follows an external source. Each transition cleans the previous state bin before running the next state body.
 
 ---
 

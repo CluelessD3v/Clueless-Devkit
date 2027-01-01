@@ -162,6 +162,9 @@ export type RichTextMarkParams = RichText.MarkParams
 export type FollowerFsm<C, V, A... = ()> = StateMachine.FollowerFsm<C, V, A...>
 export type DriverFsm<C, V, A... = ()> = StateMachine.DriverFsm<C, V, A...>
 export type State<S> = StateMachine.State<S>
+export type States<C, M> = StateMachine.States<C, M>
+export type IStateScope<M> = StateMachine.IScope<M>
+export type IStateMachine<M> = StateMachine.IMachine<M>
 export type StateSource<V, A... = ()> = StateMachine.StateSource<V, A...>
 export type RandomFn = TableUtil.RandomFn
 export type LootTable = WeightedTableUtil.LootTable

@@ -309,66 +309,42 @@ end
 
 ## State pattern
 
-The manual `CleanupUtil.empty(roundBin)` at the top of every branch is the right idea, but `StateMachine` formalises it. `StateMachine.wrapAttribute` wraps the attribute and **automatically empties `self.bin` before each state handler runs** — the if chain becomes clearly named state handlers:
+If the server owns the round, use a [typed state machine](../docs/state-machine.md).
+Declare the payloads once and give the match its duration when you enter it.
 
 ```lua
--- RoundCycle.luau  (onReady — refactored to StateMachine)
-const RunService = game:GetService("RunService")
-local StateMachine = require(ReplicatedStorage.Devkit.StateMachine)
+type Rounds = {
+    lobby: () -> (),
+    match: (seconds: number) -> (),
+    matchEnd: () -> (),
+}
 
-type RoundCtx = {}
-type RoundFsm = StateMachine.Fsm<RoundCtx, string>
+const states: StateMachine.States<{}, Rounds> = {
+    lobby = function(_, state)
+        state.delay(30, function() state.enter("match", 120) end)
+    end,
+    match = function(_, state, seconds)
+        spawnHazard(Vector3.new(0, 5, 0))
+        state.on(RunService.PostSimulation, tickHazards)
+        state.delay(seconds, function() state.enter("matchEnd") end)
+        return cleanupHazards
+    end,
+    matchEnd = function(_, state)
+        state.delay(10, function() state.enter("lobby") end)
+    end,
+}
 
-function RoundCycle.onReady()
-    StateMachine.wrapAttribute(GameState, 'RoundState', {} :: RoundCtx, {
-
-        lobby = function(self: RoundFsm)
-            -- self.bin is cleaned automatically on every transition
-            table.insert(self.bin, task.delay(30, function()
-                self.enterState('match')
-            end))
-        end,
-
-        match = function(self: RoundFsm)
-            spawnHazard(Vector3.new(0, 5, 0))
-            spawnHazard(Vector3.new(10, 5, -10))
-
-            local elapsed = 0
-            table.insert(self.bin, RunService.PostSimulation:Connect(function(dt: number)
-                elapsed += dt
-                while elapsed >= 1 do
-                    elapsed -= 1
-                    for _, hazard in CollectionService:GetTagged('Hazard') do
-                        -- proximity damage
-                    end
-                end
-            end))
-
-            table.insert(self.bin, task.delay(120, function()
-                self.enterState('matchEnd')
-            end))
-        end,
-
-        matchEnd = function(self: RoundFsm)
-            table.insert(self.bin, task.delay(10, function()
-                cleanupHazards()
-                self.enterState('lobby')
-            end))
-        end,
-
-    }, true) -- true = run the current state's handler immediately on creation
-end
-```
-
-When you need bin-scoped cleanup on a single attribute without multiple named states, use `StateMachine.attributeChanged` directly:
-
-```lua
-StateMachine.attributeChanged(GameState, 'RoundState', function(bin, state: string)
-    if state == 'match' then
-        table.insert(bin, RunService.PostSimulation:Connect(syncLeaderboard))
-    end
+const round = StateMachine.typed<<{}, Rounds>>({}, states)
+round.changed:Connect(function(current)
+    GameState:SetAttribute("RoundState", current)
 end)
+round.start("lobby")
 ```
+
+The match owns the timer, hazard update and returned cleanup. Call
+`round.destroy()` when the owner shuts down. A client following the published
+attribute can use `ObservableUtil.observeAttribute` or adapt the source for
+`StateMachine.wrapSource`.
 
 ## Replication
 
