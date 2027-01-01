@@ -260,31 +260,14 @@ local function generateUID()
     return uidService.uid
 end
 ```
-## Documentation Wording, Cadence, And Tone
 
-- Apply this section whenever writing or revising documentation, including READMEs, guides, tutorials, module overviews, API documentation, and explanatory comments.
-- Always consult the following documentation as the primary references for wording, cadence, tone, and explanatory style before drafting. Read all four at the start of a documentation task; reuse that reading within the same task and revisit relevant passages as needed:
-  - [Squash: What is Squash?](https://data-oriented-house.github.io/Squash/docs/intro)
-  - [Stew: Introduction](https://data-oriented-house.github.io/Stew/docs/intro)
-  - [Cursor: Getting Started](https://data-oriented-house.github.io/Cursor/docs/Tutorial)
-  - [Sandwich: Introduction](https://data-oriented-house.github.io/Sandwich/docs/intro)
-- If a reference cannot be accessed, say which one was unavailable in the task report and proceed using the accessible references and these guidelines. Do not claim to have read an unavailable source.
-- Use these references for prose style. Keep technical claims grounded in the actual project, and keep examples consistent with this file's coding, architecture, and Moonwave requirements. Write original explanations rather than copying passages.
+## Technical documentation
 
-### Voice And Wording
+Use Document Scribe (`$document-scribe`) when available. For a review, suggest wording without editing files. Keep a focused correction small.
 
-- Write like a knowledgeable developer explaining a useful tool to another developer: direct, approachable, practical, and conversational.
-- Address the reader as "you" when describing choices or responsibilities. Use "we" and "let's" naturally when walking through an example. Contractions and occasional light humor are welcome when they fit.
-- Respect the reader's intelligence. Explain unfamiliar terms when introduced, but avoid lecturing, excessive reassurance, or calling non-obvious steps "obvious" or "trivial."
-- Prefer concrete verbs, familiar words, and precise project names. Avoid corporate phrasing, inflated claims, filler, and enthusiasm that adds no information.
+- Start by placing the subject in the reader's work. Explain what it does and why it's useful before introducing a failure or workaround. An anecdote works if the opening also introduces the tool.
+- Write as one developer talking to another. Keep the author's voice. Connect each design choice to its practical consequence and make clear what the Devkit handles and what you implement.
+- Carry one example through a walkthrough. Introduce each complication when the reader has a reason to care, put warnings before the relevant step and show what success looks like.
+- Read the opening as a newcomer and scan the headings as a returning reader. Verify claims and examples against the project. Follow [Function Documentation](#function-documentation) for Moonwave.
 
-### Cadence And Explanation
-
-- Start with what the feature does and why the reader would use it. Introduce details as they become necessary.
-- Build explanations in a connected sequence: the problem, the choice, a small example, and the result or consequence. Explain why a choice matters alongside how to use it.
-- Keep paragraphs focused on one idea. Mix short statements with fuller explanations so the prose feels natural rather than clipped or repetitive.
-- For tutorials, carry a concrete example through successive steps. Put code close to the explanation and describe the meaningful result before moving on.
-- Use descriptive headings and short lists for genuine steps, alternatives, or rules. Prefer connected prose for reasoning.
-- State limitations, tradeoffs, ownership, and failure behavior plainly where they affect the reader's next decision.
-- Scale the explanation to the format: tutorials can walk through the reasoning; API docs and comments should stay concise and focused on the contract, following Function Documentation above.
-- Before finishing, compare the draft with the references for voice, pacing, and example flow, then remove repetition and unsupported claims.
+Before drafting or revising Devkit docs, read [Squash](https://data-oriented-house.github.io/Squash/docs/intro), [Stew](https://data-oriented-house.github.io/Stew/docs/intro), [Cursor](https://data-oriented-house.github.io/Cursor/docs/Tutorial) and [Sandwich](https://data-oriented-house.github.io/Sandwich/docs/intro) once per task. Use them for voice, pacing and how examples fit the explanation. Revisit relevant passages during review. If a page is unavailable, name it in your report and continue with the others.
