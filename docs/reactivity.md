@@ -7,11 +7,13 @@ a health bar to `Humanoid.HealthChanged`, you've already written
 **reactive** code. Something changes in the game and the health bar
 responds.
 
-There's a little detail I particularly like about the way this works
-in Roblox. Say you join a match halfway through and start spectating
-Ada. You can read `Humanoid.Health` to find out how she's doing, then
-listen to `HealthChanged` to keep up with her. Imagine having to wait
-for someone to hit her before you could draw the bar.
+Say two players, Ada and Ben, are halfway through a match when you
+join as a spectator. You open the panel and choose to watch Ada.
+How much health does she have left?
+
+You can read `Humanoid.Health` to draw her bar right away, then listen
+to `HealthChanged` to keep it up to date. Imagine having to wait for
+Ben to land a hit before you could draw the bar.
 
 An **observable** gives you those same two things for a value of
 your own. You can read it now and subscribe to changes. In the Devkit,
