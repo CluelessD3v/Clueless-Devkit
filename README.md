@@ -312,3 +312,6 @@ example without installing Zap.
 5. [State machines](docs/state-machine.md) starts with a two-state
    combat controller. Then we'll give the character a sword and see
    what happens when we interrupt a swing.
+6. [A word on reactivity and observability](docs/reactivity.md) follows
+   a spectator panel through a fight. We'll switch fighters and see
+   who still has a say in what shows up on the health bar.
