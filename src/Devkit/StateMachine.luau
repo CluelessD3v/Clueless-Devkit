@@ -5,21 +5,20 @@
 	Author: Clueless_Dev (1761758398)
 	Updated: 27/01/01
 
-	StateMachine lets you keep the code that starts an action and the
-	code that stops it in the same function.
+	A state machine keeps track of which of several states you're in
+	and lets you decide what happens when you move between them.
 
-	Say it takes half a second for a sword swing to land. What happens
-	if someone stuns you a quarter of a second in?
+	For example, a combat controller might be Idle, Attacking or Stunned.
+	Give each state a function. StateMachine runs it once when you enter
+	that state and cleans up the work you registered when you leave.
 
-	In a typed state, give the hit timer to state.add. If you switch
-	from Attacking to Stunned before the hit lands, the machine cancels
-	the timer for you. If you also slowed the character down, return a
-	function that restores their speed.
+	With StateMachine.typed you can also return a function to run on the
+	way out. If Attacking slows the character down, that's a good place
+	to restore their speed. It works whether they finish the swing or
+	get stunned halfway through it.
 
-	The handy bit is that you can write Stunned without knowing how
-	to cancel a single attack.
-
-	See docs/state-machine.md for the full example.
+	See docs/state-machine.md to build the controller, or jump to new
+	and wrapSource below if you're already using cleanup bins.
 ]]
 
 const NamedSignal = require(script.Parent.NamedSignal)
@@ -416,21 +415,20 @@ end
 	new
 	===
 
-	Use this when you want to change states yourself and keep each state's
-	connections and tasks in a cleanup bin.
+	Create a machine that you control with `enterState`. Use this version
+	if your state functions already take `self` and use cleanup bins.
 
-	Call `machine.start()` to run the initial handler. After that, call
-	`machine.enterState(name)` to switch states. Each handler receives the
-	machine as `self`. Read shared data from `self.context` and put anything
-	that should stop when you leave in `self.bin`.
+	Choose the initial state here. Call `machine.start()` when you're
+	ready to run it. A handler reads shared data from `self.context` and
+	puts connections, tasks and cleanup functions in `self.bin`.
 
-	When you switch states, the machine empties the bin, fires `changed`
-	and runs the next handler. A state without a handler still fires
-	`changed`. Asking for the same state twice in a row does nothing.
+	Calling `machine.enterState(name)` empties the previous bin, fires
+	`changed` and runs the handler for `name`, if there is one. Asking
+	for the same state twice in a row has no effect.
 
-	Handlers must finish without yielding. If a handler calls `enterState`,
-	it gets to finish before the next handler runs. If it raises an error,
-	the machine reports it and continues with any queued requests.
+	A handler must finish without yielding. If it requests another state,
+	the machine waits for it to return before making the switch. Errors
+	in a handler are reported and the remaining requests still run.
 
 	@return DriverFsm -- Call `destroy()` when you're done to empty the last bin
 	    and disconnect listeners.
@@ -463,17 +461,18 @@ end
 	wrapSource
 	==========
 
-	Use this when another system decides which state you're in. For
-	example, the server can start a round while the client follows
-	along and removes the lobby countdown.
+	Follow a state that another system controls. For example, a client
+	can show a countdown while the server has the round in the lobby.
+	When the server starts the match, the client cleans up the countdown.
 
-	`wrapSource` calls `source.get()` and subscribes to `source.changed`
-	immediately. Call `start()` to run the current handler. An update
-	that arrives before `start()` can already run a handler.
+	`wrapSource` reads `source.get()` and subscribes to `source.changed`
+	as soon as you create the machine. Call `start()` straight away to
+	run the current handler. An update that arrives first can run a
+	handler before `start()`.
 
-	Handlers use `self.context` and `self.bin` just as they do with `new`.
-	Only the source can change the state. If it skips an intermediate
-	value, the machine has no way to recover it.
+	Handlers use `self.context` and `self.bin` as they do with `new`.
+	There's no `enterState` on a follower. It can only respond to the
+	changes the source actually reports.
 
 	@param source -- Its `changed(handler)` must return a connection or a
 	    function that unsubscribes the handler.
@@ -503,33 +502,34 @@ end
 	typed
 	=====
 
-	Use `typed` when each state needs different arguments. For example,
-	`machine.enter("Attacking", attack)` needs an attack, while
-	`machine.enter("Idle")` needs only the name.
+	Give each state its own arguments. For example, `Attacking` needs
+	the details of a swing and `Idle` needs only its name.
 
-	In the combat example, `Moves` lists the arguments. Annotate the
-	handlers with `StateMachine.States<Context, Moves>`, then create the
-	machine with `StateMachine.typed<<Context, Moves>>(ctx, states)`.
-	Luau checks both the calls and the handlers. See docs/state-machine.md
-	for a complete combat controller.
+	In the combat example, `Context` describes the character and `Moves`
+	lists the arguments for each state. Annotate the table of functions
+	with `StateMachine.States<Context, Moves>` and pass it to
+	`StateMachine.typed<<Context, Moves>>(ctx, states)`.
 
-	Call `machine.start("Idle")` to enter the first state. Each handler
-	receives the shared context, a fresh scope and the arguments for that
-	state. Give `state.add` any tasks and connections that should stop
-	when you leave. You can also return a cleanup function.
+	Choose the first state with `machine.start("Idle")`. Subsequent
+	calls to `machine.enter(name, ...)` run the function for that state
+	with `ctx`, a fresh scope called `state` and the extra arguments.
 
-	The helpers are optional. Use `state.spawn` to register a thread before
-	it runs, `state.delay` to release finished timers as you go and
-	`state.on` to track callbacks that might still be waiting on exit.
+	Use `state.enter` inside callbacks that should only change the state
+	while this particular action is still in progress. An old swing can't
+	interrupt a new one that way. Asking for the same state twice in a
+	row won't restart it, even with different arguments.
 
-	Neither the handler nor its cleanup may yield. Asking for the same
-	state twice in a row won't restart it, even if the arguments change.
+	Give `state.add` the resources you want cleaned up on exit. You can
+	also return a cleanup function. Setup and cleanup must finish without
+	yielding. See docs/state-machine.md for when to use the optional
+	`state.delay`, `state.spawn` and `state.on` helpers.
 
 	@return IMachine -- Call `destroy()` to clean up the active state and
 	    discard any requests still waiting to run.
 
 	@error "Call start before enter" -- Raised if you call `enter` before `start`.
-	@error "Unknown state" -- Raised if the requested state has no handler.
+	@error "Unknown initial state" -- The name passed to `start` has no handler.
+	@error "Unknown state" -- The name passed to `enter` has no handler.
 ]=]
 function StateMachine.typed<C, M>(context: C, states: States<C, M>): IMachine<M>
 	const self, control = build(nil :: any, context, states :: any, {}, true)

@@ -1,115 +1,149 @@
 # State machines
 
-[Overview](../README.md) · [StateMachine.luau](../src/Devkit/StateMachine.luau) · [Combat controller](../tests/StateMachine/CombatController.luau)
+[Overview](../README.md) · [StateMachine.luau](../src/Devkit/StateMachine.luau) · [Complete combat controller](../tests/StateMachine/CombatController.luau) · [Choosing a constructor](#choosing-a-constructor)
 
-Say you're halfway through swinging a sword when someone stuns you. A
-moment later, your sword deals 15 damage anyway.
+We're quite fond of state machines in the Devkit. We use them for
+character movement, enemy AI, round cycles and even the occasional
+bit of UI.
 
-The stun worked. You can't move. Trouble is, the `task.delay` you started
-when you swung the sword is still waiting to deal damage.
+If you've ever kept the current phase of a round in a variable called
+`roundState`, you're already part of the way there. At any given moment
+the round might be in the lobby, in progress or showing the results.
+Each of those is a **state**. Going from one to another is a **transition**.
 
-You could teach the stun how to cancel a sword swing. What happens when
-you add a bow? Or when the player puts the sword away halfway through the
-swing?
+A state machine keeps track of one active state at a time and lets
+you decide what happens when you move from one state to another.
 
-[StateMachine](../src/Devkit/StateMachine.luau) lets you put the code
-that cancels the swing right beside the code that starts it. Then it
-doesn't matter *why* you stopped attacking.
-
-## Try interrupting a swing
-
-Let's use the [combat controller](../tests/StateMachine/CombatController.luau) from
-the [test project](../tests/README.md#run-in-studio). It keeps the
-character's speed in a table and lets us decide what to do when a hit
-lands. That means we can try this in the server command bar without
-setting up a character or making any animations.
-
-```lua
-const create = require(game.ServerStorage.Tests.CombatController)
-const ctx = { speed = 16 }
-const machine = create(ctx)
-
-machine.enter("Attacking", {
-    damage = { amount = 15, knockback = 5 },
-    windup = 0.5,
-    recovery = 0.2,
-
-    onHit = function(amount: number, knockback: number)
-        print("Hit", amount, knockback)
-    end,
-})
-
-task.wait(0.25)
-
-machine.enter("Stunned", 2, function()
-    print("Ready", ctx.speed)
-end)
-
-task.wait(3)
-machine.destroy()
-```
-
-You should see `Ready 16` after the stun wears off. No `Hit 15 5`.
-
-Try changing the first wait to a full second. This time the hit lands
-before the stun, so you should see both messages. Let's have a look at
-what made the difference.
-
-## Who cancels the hit?
-
-Let's write `Attacking` with an ordinary `task.delay`. We want the
-machine to cancel the timer if we leave early, so we'll give the thread
-that `task.delay` returns to `state.add`.
-
-```lua
-Attacking = function(ctx, state, attack)
-    const previous = ctx.speed
-    ctx.speed = 0
-
-    const hit = task.delay(attack.windup, function()
-        attack.onHit(attack.damage.amount, attack.damage.knockback)
-        state.enter("Recovering", attack.recovery)
-    end)
-
-    state.add(hit)
-
-    return function()
-        ctx.speed = previous
-    end
-end,
-```
-
-`ctx` is the table we passed to `create`. Every state sees the same
-table. `attack` is the one we passed to `enter` for this particular
-swing.
-
-We call `state` a **scope**. It keeps track of everything we ask the
-machine to clean up for this swing. In this case, that's one timer.
-You can also give `state.add` a connection, an instance, a cleanup
-function or a bin. Only give it an instance if you want it destroyed
+In the Devkit you give [StateMachine](../src/Devkit/StateMachine.luau)
+a function for each state. It calls that function once when you enter.
+With `StateMachine.typed`, you can return another function to run
 when you leave.
 
-What about the character's speed? We set it to zero. How does the
-machine know what to put it back to?
+I particularly like where that puts the code. If I want to know why
+swinging a sword slows me down, and when I get my speed back, I can
+find both answers in the same place.
 
-It doesn't. That's what the function at the bottom is for. We saved the
-old speed in `previous`, and the machine calls the function we returned
-when we leave `Attacking`.
+## Deciding what belongs in one machine
 
-The order matters here. The attack restores our speed to 16 **before**
-the stun saves it and sets it to zero again. Otherwise the stun would
-happily restore our speed to zero two seconds later.
+Let's write a combat controller. For now, our character can be doing
+one of two things as far as combat is concerned.
 
-## What can I pass to each state?
+- `Idle` means they're free to start an attack.
+- `Attacking` means they're in the middle of a swing.
 
-We gave `Attacking` a table, but we gave `Stunned` a number and a
-function. I'd like Luau to catch it if I mix those up. Here's the top of
-`CombatController.luau`.
+I say *as far as combat is concerned* because our character could be
+sprinting across the map and still be `Idle` according to the combat
+controller.
+
+That's a useful way to decide where to draw the line. If a character
+can run and attack at the same time, you might give movement its own
+machine. Otherwise you can end up writing `RunningWhileAttacking`,
+`JumpingWhileAttacking` and, presumably, a fair few more by the time
+someone adds swimming.
+
+## Run your first two states
+
+We'll use `StateMachine.typed` so Luau can catch a misspelt state name
+before we press Play. We'll also keep the character's speed in a table
+so you can try this without setting up a rig.
+
+In a place with the Devkit in `ReplicatedStorage`, add a Script to
+`ServerScriptService`, paste in the following code and press Play.
 
 ```lua
+--!strict
 const StateMachine = require(game:GetService("ReplicatedStorage").Devkit.StateMachine)
 
 type Context = { speed: number }
+type Moves = {
+    Idle: () -> (),
+    Attacking: () -> (),
+}
+
+const states: StateMachine.States<Context, Moves> = {
+    Idle = function() end,
+
+    Attacking = function(ctx)
+        const previous = ctx.speed
+        ctx.speed = 0
+
+        return function()
+            ctx.speed = previous
+        end
+    end,
+}
+
+const character = { speed = 23 }
+const combat = StateMachine.typed<<Context, Moves>>(character, states)
+
+combat.start("Idle")
+combat.enter("Attacking")
+print(combat.current(), character.speed)  -- Attacking  0
+
+combat.enter("Idle")
+print(combat.current(), character.speed)  -- Idle  23
+
+combat.destroy()
+```
+
+Try changing 23 to whatever you like. We get the right speed back
+without ever telling `Idle` what a reasonable walking speed is.
+
+We could have put `ctx.speed = 23` in `Idle`. That works right up until
+somebody picks up a speed boost before attacking. And if someone stuns
+us halfway through a swing, the next state won't even be `Idle`.
+
+This is why the cleanup lives in `Attacking`. We want to restore the
+speed whenever the swing ends, regardless of where we go next. The
+returned function remembers the value of `previous` from that particular
+swing. Even destroying the machine mid-swing runs the cleanup.
+
+For this example the combat controller is the only thing changing
+`speed`. If a boost can wear off *during* a swing, have the movement
+system recalculate the speed when you release the character. Restoring
+an old value could give them the boost back.
+
+### Context and state arguments
+
+`Context` describes the data we share between states. The `ctx` in
+`Attacking` is the very same table we called `character` above.
+
+`Moves` describes the arguments you can give each state. So far both
+entries say `() -> ()` because the names alone tell us everything we
+need to know. We'll give them a little more to do in a moment.
+
+The annotation on `states` tells Luau what to expect inside each
+function. We supply `<<Context, Moves>>` again when we create the
+machine so Luau can check calls to `start` and `enter` as well.
+
+## Adding a windup and recovery
+
+So far we've had to tell the controller when to finish attacking.
+It would be handy if we could just ask it to swing once and let
+the weapon decide how long that takes.
+
+Let's give the sword half a second to land a hit and allow another
+fifth of a second before the player can swing again. We'll call that
+second part `Recovering`. We'll also add `Stunned`, so we can try
+interrupting the attack.
+
+```text
+Idle → Attacking → Recovering → Idle
+           ↳ Stunned → Idle
+```
+
+These are the paths we'll take in the example. You decide which moves
+are legal in your game. Luau checks the name and the arguments,
+but it will quite happily let you request an attack while stunned.
+If the player has to be idle to swing, check
+`combat.current() == "Idle"` where you handle the attack request.
+
+### What can I pass to each state?
+
+Here's how the [combat controller](../tests/StateMachine/CombatController.luau)
+describes our four moves.
+
+```lua
 type Attack = {
     damage: { amount: number, knockback: number },
     windup: number,
@@ -125,208 +159,215 @@ type Moves = {
 }
 ```
 
-Read `Stunned` as “give me a duration in seconds and a function to call
-when the character can move again.” The `()` after the arrow means
-there's nothing to return to the caller of `enter`.
+`Attacking` needs the details of the swing. By the time we get to
+`Recovering`, all we care about is how long we have to wait. For a stun
+we'll also accept a function called `onReady`. The controller calls it
+when the stun wears off, after we've returned to `Idle`.
 
-`Moves` is a type. You don't have to write a second set of functions to
-go with it. Luau uses it to check the arguments to `machine.start`,
-`machine.enter` and `state.enter`.
+Writing those arguments down once lets Luau catch a missing `onReady`
+or a call like `combat.enter("Recovering", "soon")`. The same checks
+apply when one state asks to enter another.
 
-```lua
-machine.enter("Idle")              -- OK
-machine.enter("Recovering", 0.2)   -- OK
-machine.enter("Idle", 0.2)         -- Idle takes no extra arguments
-machine.enter("Stunned", 2)        -- Where's onReady?
-```
+### Who cancels the hit?
 
-Those checks happen while you're writing the code. If a player asks the
-server to attack, the server still needs to check the request and choose
-the damage. We can pass `onHit` here because the controller and the code
-calling it run on the same side of the network.
-
-## Putting the controller together
-
-The [controller](../tests/StateMachine/CombatController.luau) uses
-`state.delay` wherever we start a timer. For our one hit, you can use
-either version. Both cancel the pending hit if the character gets
-stunned. The difference [matters more for a state that starts lots of
-timers](#why-have-statedelay-at-all).
-
-Let's put the attack into the table with the other three states. The
-annotation on `states` gives Luau enough information to fill in the
-parameters of each function. Try typing `attack.` inside `Attacking`. You
-should see `damage`, `windup`, `recovery` and `onHit`.
+We want to schedule a hit half a second from now, but only if we're
+still swinging that sword when the time comes. Here's the new
+`Attacking` function. We've kept the part that saves and restores our
+speed.
 
 ```lua
-const states: StateMachine.States<Context, Moves> = {
-    Idle = function() end,
+Attacking = function(ctx, state, attack)
+    const previous = ctx.speed
+    ctx.speed = 0
 
-    Attacking = function(ctx, state, attack)
-        const previous = ctx.speed
-        ctx.speed = 0
+    state.delay(attack.windup, function()
+        attack.onHit(attack.damage.amount, attack.damage.knockback)
+        state.enter("Recovering", attack.recovery)
+    end)
 
-        state.delay(attack.windup, function()
-            attack.onHit(attack.damage.amount, attack.damage.knockback)
-            state.enter("Recovering", attack.recovery)
-        end)
-
-        return function()
-            ctx.speed = previous
-        end
-    end,
-
-    Recovering = function(_, state, seconds)
-        state.delay(seconds, function()
-            state.enter("Idle")
-        end)
-    end,
-
-    Stunned = function(ctx, state, seconds, onReady)
-        const previous = ctx.speed
-        ctx.speed = 0
-
-        state.delay(seconds, function()
-            state.enter("Idle")
-            onReady()
-        end)
-
-        return function()
-            ctx.speed = previous
-        end
-    end,
-}
-
-const function create(ctx: Context)
-    const machine = StateMachine.typed<<Context, Moves>>(ctx, states)
-    machine.start("Idle")
-    return machine
-end
-
-return create
+    return function()
+        ctx.speed = previous
+    end
+end,
 ```
 
-Why write `Context` and `Moves` twice? The first pair tells Luau what
-to expect as we write the functions. The `<<Context, Moves>>` in
-`create` tells Luau which arguments to allow when we call `start` or
-`enter`. It can't reliably infer that from the finished table.
+The extra arguments we pass to `enter` arrive after `ctx` and `state`.
+In this case there's just one, the `attack` table.
 
-`Idle` has an empty function because there's nothing to start when we get
-there. `Recovering` has a timer, but it doesn't return a cleanup
-function. The machine already knows how to cancel that timer.
+`state` is what we call a **scope**. We get a fresh one every time we
+enter `Attacking`. It keeps track of the work that belongs to this swing.
+For instance, `state.delay` schedules the hit and asks the machine to
+cancel it if we leave before it lands.
+
+You can do that with a regular `task.delay` too. Pass the thread it
+returns to `state.add`. For a single timer either version works.
+[The differences](#when-is-stateadd-enough) matter more when you keep
+starting tasks in a state that lasts a long time.
+
+### Try interrupting a swing
+
+Stop the playtest. Copy the [complete controller](../tests/StateMachine/CombatController.luau)
+into a ModuleScript named `CombatController` beside your Script in
+`ServerScriptService`. The module creates the machine and calls
+`start("Idle")` for us. Replace the contents of the example Script
+with the following and press Play again.
+
+```lua
+--!strict
+const create = require(script.Parent.CombatController)
+const character = { speed = 23 }
+const combat = create(character)
+
+combat.changed:Connect(function(current, previous)
+    print(previous, "->", current)
+end)
+
+combat.enter("Attacking", {
+    damage = { amount = 15, knockback = 5 },
+    windup = 0.5,
+    recovery = 0.2,
+    onHit = function(amount: number, knockback: number)
+        print("Hit", amount, knockback)
+    end,
+})
+
+task.wait(0.25)
+
+combat.enter("Stunned", 2, function()
+    print("Ready", character.speed)
+end)
+
+task.wait(3)
+combat.destroy()
+```
+
+Here's what you should see in Output.
+
+```text
+Idle -> Attacking
+Attacking -> Stunned
+Stunned -> Idle
+Ready 23
+```
+
+There's no hit. We left `Attacking` a quarter of a second into the
+swing. The machine cancelled the timer and restored our speed to 23
+**before** `Stunned` saved it and set it to zero again. If we got that
+order backwards, the stun would happily restore our speed to zero
+two seconds later.
+
+Now change the first wait to a full second and run it again. This time
+you should see `Hit 15 5`, followed by the transitions into `Recovering`
+and back to `Idle` before the stun starts.
+
+We're passing a function around locally so we can print the damage
+without needing a target. In a networked game the server should check
+whether the player can attack and supply the damage and hit logic itself.
 
 ## What if the hit itself causes a stun?
 
-Imagine the other player parries our swing. The timer has already fired
-and we're halfway through running this code.
+Suppose the other player parries the swing. The hit timer has already
+fired, and `attack.onHit` calls `combat.enter("Stunned", ...)` on the
+attacker. When it returns, we still have one line left to run.
 
 ```lua
-attack.onHit(attack.damage.amount, attack.damage.knockback)
 state.enter("Recovering", attack.recovery)
 ```
 
-Suppose `onHit` puts us in `Stunned`. When it returns, the next line
-still runs. So why don't we go straight into `Recovering` and skip the
-stun?
+This is where the distinction between `combat` and `state` comes in handy.
+`combat.enter` can change the character's combat state for as long as the
+machine is running. `state.enter` only works for the swing that gave us
+that particular `state`. The parry ended the swing, so the request to
+recover does nothing. The stun gets to run its course.
 
-Remember that `state` belongs to one swing. Once that swing ends,
-`state.enter` ignores further requests. That's why we use `state.enter`
-here. Calling `machine.enter` would let the old attack change the
-character's state again.
-
-That protection only applies to calls through `state`. If you're about to
-write to `ctx` after a wait or a callback that might have ended the
-attack, check `state.isActive()` first. Checking the name alone can fool
-you. The character could already be halfway through a *different* swing.
+If you're about to change shared data after a wait or a callback,
+check `state.isActive()` first. Checking the name alone can fool you.
+By then the character might be halfway through a *different* swing.
 
 ## When is state.add enough?
 
-If all you need is to cancel a timer or disconnect a listener when you
-leave, `state.add` is enough. **All three helpers are optional.** You
-can mix them with `state.add` in the same function.
-
-### Why have state.delay at all?
-
-Imagine the sword leaves a patch of fire on the ground for a minute.
-Every time someone walks through it, we start a short timer. With
-`state.add(task.delay(...))`, the fire keeps a reference to each thread
-until it goes out, even if the timer finished almost a minute ago.
-
-`state.delay` removes each thread from the list as soon as its callback
-finishes. For a single sword swing, I'd pick whichever reads better.
-For a busy patch of fire, I'd use `state.delay`.
-
-### What about state.spawn?
-
-Let's say a character standing in that fire loses five health every
-second. If we add `health` to our context and `Burning` to `Moves`,
-we can write the state like this.
+If you already have a timer or a connection and want to stop it when
+you leave a typed state, `state.add` is usually enough. Here's the
+windup from `Attacking` using the ordinary task library.
 
 ```lua
-Burning = function(ctx, state)
-    state.add(task.spawn(function()
-        while true do
-            task.wait(1)
-            ctx.health -= 5
-        end
-    end))
-end,
+const hit = task.delay(attack.windup, function()
+    attack.onHit(attack.damage.amount, attack.damage.knockback)
+    state.enter("Recovering", attack.recovery)
+end)
+
+state.add(hit)
 ```
 
-This works. The first thing the thread does is wait, so `task.spawn`
-returns and we register the thread before it deals any damage.
+You can also add a cleanup function, a [cleanup bin](../src/Devkit/CleanupUtil.luau)
+or an instance. Only add an instance if you want it destroyed on exit.
 
-Now move the damage above the wait. The first hit happens **before
-`state.add` even gets called**. If that hit kills the character and
-destroys the machine, the machine doesn't know about the thread yet.
-It'll try to cancel it when `state.add` finally gets it, but anything
-the thread did in the meantime has already happened.
+The three helpers below are optional. Here's when I'd reach for each.
 
-`state.spawn` registers the thread before it starts and drops the
-reference when it finishes. Here's how I'd write the version that deals
-damage immediately, assuming `ctx.takeDamage` handles death too.
+### How state.delay handles finished timers
+
+One sword swing starts one timer. Now imagine holding down the attack
+button to keep firing a bow. You stay in `Attacking` until you release
+the button and start a new timer for each arrow.
+
+With `state.add(task.delay(...))`, the state keeps a reference to every
+thread until you release the button. `state.delay` drops each reference
+as soon as the callback finishes.
+
+### When does state.spawn register a thread?
+
+Say the sword sets its target on fire. If the first damage tick happens
+after a second, this works fine in a `Burning` handler whose context
+includes `health`.
 
 ```lua
-Burning = function(ctx, state)
-    state.spawn(function()
-        while state.isActive() do
-            ctx.takeDamage(5)
-            if not state.isActive() then
-                return
-            end
-            task.wait(1)
-        end
-    end)
-end,
+state.add(task.spawn(function()
+    while true do
+        task.wait(1)
+        ctx.health -= 5
+    end
+end))
 ```
 
-Why check again after the hit? Roblox can't cancel the currently
-running thread in the middle of `takeDamage`. If the character died,
-we can return right there instead of waiting for the next tick.
+Move the damage above the wait and the first hit happens before
+`state.add` receives the thread. If dealing damage can destroy the
+machine, use `state.spawn` to register the thread before it starts.
+For example, if `ctx.takeDamage` also handles death, you can write
+the loop like this.
 
-### Why use state.on instead of Connect?
+```lua
+state.spawn(function()
+    while state.isActive() do
+        ctx.takeDamage(5)
+        if not state.isActive() then
+            return
+        end
+        task.wait(1)
+    end
+end)
+```
 
-`state.add(signal:Connect(callback))` disconnects the listener when you
-leave. That's usually all you need. But what if the signal fired a
-moment ago and the callback is halfway through a `task.wait()`?
+The second check lets us return immediately if that hit killed the
+character. Roblox can't interrupt the running callback halfway through
+`takeDamage`.
 
-Disconnecting stops future calls. The one that's already waiting can
-still wake up. `state.on` tracks those calls too, so the machine can
-try to cancel them when you leave.
+### What happens to a waiting listener?
 
-## Timing the hit with an animation
+`state.add(signal:Connect(callback))` disconnects the listener on exit.
+If the signal has already fired and the callback is waiting, disconnecting
+won't stop that call from waking up. `state.on` tracks the connection
+and the calls in progress so it can try to cancel them too.
 
-Say you now have an animation with a marker named `Hit`. You'd probably
-prefer to move the marker in the animation editor whenever you change the
-swing, instead of adjusting `windup` by hand.
+### Timing the hit with an animation
 
-Add `track: AnimationTrack` to `Attack` and pass in the loaded track. You
-can then replace the timer and the return function in `Attacking` with
-the following.
+Once you have a sword animation you can time the hit to
+a marker in the animation. Add a loaded `track: AnimationTrack` to
+`Attack` and replace the windup timer and the returned cleanup in
+`Attacking` with the following. Make sure the track has a marker
+named `Hit`. Otherwise the attack won't reach `Recovering` on its own.
 
 ```lua
 const track = attack.track
-
 state.on(track:GetMarkerReachedSignal("Hit"), function()
     attack.onHit(attack.damage.amount, attack.damage.knockback)
     state.enter("Recovering", attack.recovery)
@@ -340,87 +381,88 @@ return function()
 end
 ```
 
-The machine disconnects listeners you set up with `state.on` before it
-runs your cleanup. That's particularly handy if you're also listening to
-`track.Stopped`. Stopping the track during cleanup won't call that
-listener again.
+The machine disconnects `state.on` listeners before calling your
+cleanup. That's useful if you're listening to `track.Stopped` as well.
+Stopping the track during cleanup won't call that listener again.
 
-Make sure the marker actually exists. Without it, this version stays in
-`Attacking` until something else changes the state.
+## Transition order and cleanup
 
-### Can I use task.wait?
+### Starting and observing a typed machine
 
-You can wait inside a callback you pass to `state.spawn`, `state.delay`
-or `state.on`. The state function itself has to finish so the machine can
-collect its cleanup and move on to the next request. The cleanup function
-has to finish without waiting too.
+Call `machine.start(name, ...)` once. Until then, `machine.current()`
+returns nil and `machine.enter` raises an error. Connect to
+`machine.changed` before `start` to see the first transition. In the
+combat example we connected afterwards, so the first line we saw was
+the change from `Idle` to `Attacking`.
 
-If either yields, the machine reports an error and tries to cancel the
-thread. If a typed state fails to start, the machine cleans up what
-you've registered so far. It can't restore a speed you changed if the
-function failed before returning its cleanup.
+For each transition the machine does the following in order.
 
-Whichever style you pick, register each task or connection you want the
-machine to clean up. For example, if you call `task.defer` inside
-`state.spawn`, the deferred task is a separate thread. You can register
-it with `state.add(task.defer(callback))`.
+1. Update the current name and clean up the previous state.
+2. Fire `changed(current, previous, ...)`. On the first call, `previous`
+   is nil. The extra arguments are typed as `unknown` here because the
+   signal covers every state. Tables are passed by reference.
+3. Run the new state's function once.
 
-On exit the machine marks the scope inactive, disconnects listeners
-from `state.on` and tries to cancel tasks the helpers started. It then
-cleans up `state.add` registrations in order and runs the function you
-returned. If you pass a bin to
-`state.add`, keep its cleanup functions short and make sure they don't
-throw. An error can prevent `CleanupUtil` from reaching the other items
-in that bin.
+A request made during setup waits until setup returns. That gives the
+machine time to collect the cleanup function before it needs to call
+it. Requests run in order. Two states that unconditionally request each
+other can keep the machine busy forever.
 
-A resource you add after leaving gets cleaned up immediately. Trying to
-connect a new listener through an expired scope raises an error.
+### Repeating a state
 
-A running thread may have to yield before Roblox can cancel it. Keep
-loops interruptible, and take care if two callbacks can write to the same
-data. The machine processes state changes in order, but two callbacks can
-still overwrite each other's changes.
+Two consecutive requests for the same state count as one, even when
+the arguments differ. Calling `enter("Stunned", ...)` a second time
+won't extend a stun. If stuns can stack, keep an expiry time the active
+stun can read.
 
-## A few details that matter in a game
+### Waiting inside a state
 
-**Can I extend a stun by calling `enter("Stunned", ...)` again?** No. Two
-consecutive requests for the same state count as one, even if you change
-the arguments. If stuns can stack, keep the expiry time somewhere the
-active stun can read it.
+The state function and its returned cleanup must finish without
+yielding. You can wait inside a separate task or a callback passed to
+`state.on`, `state.spawn` or `state.delay`. The waits in the example
+Script run outside the state functions.
 
-**When does the next function run?** If you request another state while
-the current state function is still setting up, the machine lets that
-function finish first. It then handles the requests in order. Watch out
-for two functions that immediately send you back to each other. They'll
-keep the machine busy forever.
+If setup or cleanup yields, the machine reports an error and tries to
+cancel the thread. When a typed handler fails, it releases what you've
+registered so far. It can't undo a change you made before registering
+the cleanup for it.
 
-**How do I watch the state change?** Connect to `machine.changed` before
-`start` if you want to see the first change. The signal fires after the
-old cleanup and before the new state function runs.
+### Leaving a state and destroying the machine
 
-Your listener gets the current name, the previous name and any extra
-arguments. The previous name is nil the first time. The extra arguments
-are typed as `unknown` because the same listener hears about every state.
-If you pass a table, the listener and the state function see the same
-table, so be careful about editing it.
+On exit the scope becomes inactive. The machine disconnects `state.on`
+listeners, tries to cancel tasks started through the helpers, then
+cleans up `state.add` registrations in order and runs the returned
+cleanup. If you add a resource after exit it's cleaned up immediately.
+Connecting a new listener through an expired scope raises an error.
 
-**When do I call `start` and `destroy`?** Start the machine once you've
-connected your listeners. Until then, `machine.current()` returns nil
-and `machine.enter` raises an error.
+Register each task separately. For instance, a `task.defer` inside
+`state.spawn` starts another thread. Give it to
+`state.add(task.defer(callback))` if it belongs to the same state.
+Keep cleanup functions in nested bins free of errors. One failure can
+prevent the remaining items in that bin from being cleaned up.
 
-Call `machine.destroy()` when the character goes away. It clears pending
-requests, disconnects `changed` and cleans up the active state. Any work
-you've already started in your own `changed` listener is yours to stop.
-Calling `start` or `destroy` a second time has no effect.
+Call `machine.destroy()` when the character goes away. It discards
+queued requests, disconnects `changed` and cleans up the active state.
+Work you've already started in your own `changed` listener is yours
+to stop. Repeated calls to `start` or `destroy` have no effect.
 
-## Do I need the typed version?
+## Choosing a constructor
 
-If you already use `StateMachine.new`, you can keep using
-`machine.enterState(name)` and putting connections and tasks in
-`self.bin`. The machine empties that bin when you leave the state. That
-cost less per transition in [our Studio tests](../tests/README.md).
+| What you're building | How to start | How the state changes |
+| --- | --- | --- |
+| A controller where different states take different arguments | `StateMachine.typed<<Context, Moves>>(ctx, states)` then `start("Idle")` | Call `enter(name, ...)` on the machine or the active scope. |
+| A controller where you manage a cleanup bin yourself | `StateMachine.new("Idle", ctx, states)` then `start()` | Call `enterState(name)` on the machine. |
+| A client following a state the server publishes | `StateMachine.wrapSource(source, ctx, states)` then `start()` | The source reports changes. The client has no `enterState`. |
 
-If the server decides when a round starts and your client just needs to
-show the countdown, use `StateMachine.wrapSource`. It reads the current
-state and listens for changes. The client gets the same cleanup bin
-without needing a way to start a round itself.
+With `new` and `wrapSource`, the handler receives the machine as
+`self`. Read shared data from `self.context` and put resources in
+`self.bin`. The machine empties the bin on exit.
+A follower starts listening as soon as you call `wrapSource`, so call `start()` straight away.
+An update that arrives first can already run a handler.
+
+See the [Studio checks](../tests/README.md) for the cost of the two cleanup
+styles in a small benchmark.
+
+For something as simple as updating a label when an attribute changes,
+I'd use [`ObservableUtil.attributeChanged`](../src/Devkit/ObservableUtil.luau)
+and skip the state machine altogether.
