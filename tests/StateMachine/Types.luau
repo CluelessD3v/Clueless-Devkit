@@ -4,7 +4,7 @@
 	Author: Clueless_Dev (1761758398)
 	Updated: 27/01/01
 
-	Static fixture. Uncomment the rejected calls to check diagnostics.
+	Remove the REJECT comments in a copy. Luau should flag all nine calls.
 ]]
 const create = require(script.Parent.CombatController)
 const machine = create({speed = 16})

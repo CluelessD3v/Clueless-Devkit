@@ -5,7 +5,9 @@
 	Author: Clueless_Dev (1761758398)
 	Updated: 27/01/01
 
-	An isolated example. The caller supplies hit resolution and owns destroy().
+	Try stunning the attacker before the swing lands. The controller
+	cancels the hit and restores the old speed when the stun wears off.
+	You decide what a hit does in onHit. Call destroy() when you're done.
 ]]
 
 const StateMachine = require(game:GetService("ReplicatedStorage").Devkit.StateMachine)

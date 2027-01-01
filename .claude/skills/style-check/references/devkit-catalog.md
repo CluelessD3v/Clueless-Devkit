@@ -83,7 +83,19 @@ Use one name per source. A modifier with a `duration` expires after that many se
 ## StateMachine
 **Path:** `ReplicatedStorage.Devkit.StateMachine`
 
-State lifetimes use `CleanupUtil` bins. Use `ObservableUtil.attributeChanged` for simple reactions and `ObservableUtil.observeAttribute` when each reaction owns resources. Use `StateMachine.typed<<Context, Moves>>(ctx, states)` with `StateMachine.States<Context, Moves>` for per-state payloads. Own callbacks with `state.on`, `state.spawn` or `state.delay` and return synchronous cleanup. See [the combat example](../../../../docs/state-machine.md). For manual bins, `StateMachine.new` owns state and `StateMachine.wrapSource` follows an external source. Each transition cleans the previous state bin before running the next state body.
+Use a state machine when leaving a state should stop work you started
+there. For example, stunning a character should cancel their pending hit.
+
+The [combat controller](../../../../docs/state-machine.md) uses
+`StateMachine.typed` because an attack and a stun take different arguments.
+Keep setup and cleanup free of waits. Use `state.on`, `state.spawn` and
+`state.delay` so the machine can stop those callbacks when the state ends.
+Register other resources with `state.add`.
+
+With `StateMachine.new`, you change states yourself. With
+`StateMachine.wrapSource`, you follow a value someone else controls.
+Both empty `self.bin` when you leave a state. If you're just reacting to
+one attribute, see `ObservableUtil.attributeChanged` and `observeAttribute`.
 
 ---
 

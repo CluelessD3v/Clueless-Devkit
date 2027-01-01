@@ -4,8 +4,9 @@
 	Author: Clueless_Dev (1761758398)
 	Updated: 27/01/01
 
-	Run in Play. Race the actual scheduler against exits, then check
-	for work that escaped after the old scope became invalid.
+	What happens if a timer ends a state while a listener is waiting?
+	We try that in Play, then test a hit that stuns the attacker before
+	the attack can send them into recovery.
 ]]
 const StateMachine = require(game:GetService("ReplicatedStorage").Devkit.StateMachine)
 const create = require(script.Parent.CombatController)

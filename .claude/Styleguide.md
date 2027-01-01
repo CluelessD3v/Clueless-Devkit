@@ -309,8 +309,13 @@ end
 
 ## State pattern
 
-If the server owns the round, use a [typed state machine](../docs/state-machine.md).
-Declare the payloads once and give the match its duration when you enter it.
+In the example above, we have to remember to empty `roundBin` even
+when the match ends early. Let's put the server in charge of the round
+and let a [state machine](../docs/state-machine.md) handle that cleanup.
+
+Only `match` needs a duration. We can give it 120 seconds when we leave
+the lobby and Luau will catch us if we forget the number. Here,
+`tickHazards` is the update function we passed to `PostSimulation` above.
 
 ```lua
 type Rounds = {
@@ -341,10 +346,14 @@ end)
 round.start("lobby")
 ```
 
-The match owns the timer, hazard update and returned cleanup. Call
-`round.destroy()` when the owner shuts down. A client following the published
-attribute can use `ObservableUtil.observeAttribute` or adapt the source for
-`StateMachine.wrapSource`.
+Try calling `round.enter("matchEnd")` a minute into the match. The
+machine disconnects `tickHazards`, cancels the timer and calls
+`cleanupHazards` before the ten-second break begins. Call
+`round.destroy()` when you shut down the round controller.
+
+The client can watch `RoundState` with `ObservableUtil.observeAttribute`.
+If it needs separate handlers for the lobby, match and break, it can
+follow the same attribute through `StateMachine.wrapSource`.
 
 ## Replication
 
@@ -424,7 +433,7 @@ The following utilities live in `src/Devkit/`.
 | **AnimationUtil** | Animation track cache. Treats `Animation` instances as typed track keys. |
 | **Tagged** | CollectionService helpers. Default for querying tagged descendants. |
 | **ProfileLoader** | Opens one ProfileStore session per player on the server and applies the game’s migrations. |
-| **StateMachine** | FSM wrapper around attributes and ValueObjects. Covered in [State pattern](#state-pattern). |
+| **StateMachine** | Start and clean up work as you change states. See the [round example](#state-pattern). |
 | **ObservableUtil** | Devkit subscriptions and scoped observers. Covered in [ObservableUtil](#observableutil). |
 | **ResumeAfter** | Wait for one input with `first` or every input with `all`. Save the returned bin, then call `coroutine.yield()` on the next line. |
 | **CleanupUtil** | Devkit bin cleanup and nested ownership. Covered in [Bin pattern](#bin-pattern). |

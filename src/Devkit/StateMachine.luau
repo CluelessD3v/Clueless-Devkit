@@ -5,11 +5,21 @@
 	Author: Clueless_Dev (1761758398)
 	Updated: 27/01/01
 
-	One queue runs transitions in order. A body can request another state
-	without nesting the next body inside its own setup.
+	StateMachine lets you keep the code that starts an action and the
+	code that stops it in the same function.
 
-	Use typed for per-state payloads and scoped work. new and wrapSource
-	keep the original self.bin contract for drivers and followers.
+	Say it takes half a second for a sword swing to land. What happens
+	if someone stuns you a quarter of a second in?
+
+	With StateMachine.typed, you can schedule the hit with state.delay
+	inside Attacking. If you switch to Stunned before the hit lands,
+	the machine cancels the timer for you. If you also slowed the
+	character down, return a function that restores their speed.
+
+	The handy bit is that you can write Stunned without knowing how
+	to cancel a single attack.
+
+	See docs/state-machine.md for the full example.
 ]]
 
 const NamedSignal = require(script.Parent.NamedSignal)
@@ -17,13 +27,8 @@ const CleanupUtil = require(script.Parent.CleanupUtil)
 
 const StateMachine = {}
 
--- `A...` is what a transition carries past the state itself: a cause, a reason,
--- whatever was decided at the point the transition was asked for. It rides the
--- queue entry and comes back out of `changed` in dequeue order, which is the
--- only place it can be read in the order the transitions actually happened.
---
--- Usage:
---   type QuestFsm = StateMachine.FollowerFsm<QuestCtx, StateName>
+-- A follower reads its state from a source. If the source tells you why
+-- the state changed, A... describes those extra arguments on changed.
 export type FollowerFsm<C, V, A... = ()> = {
 	context: C,
 	bin: { [any]: any },
@@ -33,40 +38,26 @@ export type FollowerFsm<C, V, A... = ()> = {
 	destroy: () -> (),
 }
 
--- A machine the caller drives. Written as an intersection rather than a second
--- record so the two cannot drift: `enterState` is the whole of the difference.
--- Safe as one precisely because `FollowerFsm` has no `enterState` of its own --
--- intersecting a second onto a record that already has one makes the field an
--- overload set, and every call against it ambiguous.
---
--- Usage:
---   type CombatFsm = StateMachine.DriverFsm<CombatCtx, StateName, TransitionCause?>
+-- Only a driver lets you change the state yourself. Keep enterState off
+-- the follower so Luau can catch attempts to change a replicated value.
 export type DriverFsm<C, V, A... = ()> = FollowerFsm<C, V, A...> & {
 	enterState: (state: V, A...) -> (),
 }
 
--- One state's body, named by the machine it is handed.
---
--- `S` is whatever the caller says its machine is, which is what lets a body be
--- written against a machine carrying more than this module builds. It names the
--- machine the bodies agree on, and is not what the constructors return.
---
--- Usage:
---   type GameStateMachine = StateMachine.DriverFsm<GameFsmCtx, StateName>
---   local onMatch: StateMachine.State<GameStateMachine>
+-- For new and wrapSource, S is the type of self in a state function.
+-- Use States<Context, Moves> below for the table you pass to typed.
 export type State<S> = (self: S) -> ()
 
--- Adapter for state that already belongs to another owner, such as a replica.
--- `changed` must hand back something the bin can clean up: a connection, or a
--- function. Whatever it passes past `previous` rides through to the machine's
--- own `changed`.
+-- get reads the current value. changed subscribes to later updates and
+-- returns a connection or cleanup function so destroy can unsubscribe.
 export type StateSource<V, A... = ()> = {
 	get: () -> V,
 	changed: (handler: (current: V, previous: V?, A...) -> ()) -> any,
 }
 
--- Each field is a payload signature. Prepending the literal key gives one
--- overload per state. A union of keys and a union of payloads lose that pairing.
+-- If we type the name and arguments separately, Luau might accept
+-- enter("Idle", 2) just because Stunned takes a number. Give each name
+-- its own overload so the checker knows which arguments go with it.
 type function Enter(moves: type)
 	assert(moves:is("table") and not moves:indexer(), "Expected a record of state signatures")
 	const overloads: {type} = {}
@@ -83,8 +74,9 @@ type function Enter(moves: type)
 	return if #overloads == 1 then overloads[1] else types.intersectionof(table.unpack(overloads))
 end
 
--- Derive the body parameters from the same signature. A variadic return
--- allows ordinary functions with no return as well as an exit callback.
+-- Stunned takes (seconds, onReady) at the call site. Its handler also
+-- receives ctx and state. The return pack lets you omit a return entirely
+-- or return a function to run when you leave.
 type function Bodies(ctx: type, scope: type, moves: type, cleanup: type)
 	const result = types.newtable()
 	for name, field in moves:properties() do
@@ -100,6 +92,8 @@ end
 
 type Cleanup = () -> ()
 
+-- Each time you enter Attacking you get a fresh scope. An old callback
+-- can check isActive() before changing anything on the character.
 export type IScope<M> = {
 	enter: Enter<M>,
 	isActive: () -> boolean,
@@ -129,8 +123,9 @@ type Control<V> = {
 	isStarted: () -> boolean,
 }
 
--- Run setup and teardown without ever parking the queue. A bad disposer
--- must not prevent the remaining resources from being released.
+-- A task.wait() in setup would hold up every state waiting to run.
+-- Resume the function once on its own thread so we can catch a yield.
+-- Report errors separately so one failed cleanup doesn't skip the next.
 const function runSync(label: string, callback: (...any) -> ...any, ...: any): (boolean, any)
 	const worker = coroutine.create(callback)
 	const ok, result = coroutine.resume(worker, ...)
@@ -147,8 +142,9 @@ const function runSync(label: string, callback: (...any) -> ...any, ...: any): (
 	return true, result
 end
 
--- A callback may transition its own machine. Roblox cannot cancel the
--- current thread or a running parent. Retry once when that stack unwinds.
+-- A timer can be the very thing that ends the state. Roblox can't
+-- cancel a thread while it's running or resuming another thread, so
+-- give it a chance to yield before trying once more.
 const function cancel(worker: thread)
 	if coroutine.status(worker) ~= "dead" and not pcall(task.cancel, worker) then
 		task.defer(function()
@@ -169,8 +165,8 @@ const function dispose(resource: any)
 	end
 end
 
--- One scope per entry, including A -> B -> A. Checking the name alone
--- would let callbacks from the first A mutate the second visit.
+-- A character can start a second swing before the first hit was due.
+-- Checking current() == "Attacking" would let both swings deal damage.
 const function openScope(enter: (string, ...any) -> ())
 	local active = true
 	const connections: {RBXScriptConnection} = {}
@@ -196,8 +192,8 @@ const function openScope(enter: (string, ...any) -> ())
 		table.insert(resources, resource)
 	end
 
-	-- Register before scheduling. spawn can run immediately, yield, or
-	-- destroy its own machine before task.spawn returns.
+	-- task.spawn can run the callback all the way through destroy() before
+	-- it returns. The thread needs to be in pending by then.
 	const function schedule(seconds: number?, callback: (...any) -> (), ...: any)
 		if not active then
 			return
@@ -234,6 +230,8 @@ const function openScope(enter: (string, ...any) -> ())
 		return connection
 	end
 
+	-- Cleanup can fire events itself. For example, stopping an animation
+	-- can fire Stopped. Disconnect our listeners before calling user code.
 	const function close()
 		active = false
 		for _, connection in connections do
@@ -253,14 +251,9 @@ const function openScope(enter: (string, ...any) -> ())
 	return scope, close
 end
 
---[[
-	Builds the parts every machine has and hands back the machine alongside the
-	handles a constructor needs to feed it.
-
-	`enqueue` is the only way into the queue. What a constructor puts in front of
-	it -- a public `enterState`, a subscription to somebody else's source -- is
-	the whole of what makes the machine a driver or a follower.
-]]
+-- All three constructors use the same queue. Keeping enqueue private
+-- lets wrapSource feed it updates without giving callers a way to
+-- override the source.
 const function build<C, V, S>(
 	initialState: V,
 	context: C,
@@ -294,15 +287,8 @@ const function build<C, V, S>(
 		end
 	end
 
-	--[[
-		Drains the queue.
-
-		A re-entrant call returns straight away, which is what turns a transition
-		from inside a body into an append rather than a dispatch beneath it: the
-		body finishes, and the loop picks the next entry up. The destroyed check
-		is on the loop rather than around it, so a body that destroys the machine
-		takes the rest of the queue with it.
-	]]
+	-- A handler can request another state before it returns its cleanup.
+	-- Let it finish registering that cleanup before we leave the state.
 	const function drain()
 		if draining then
 			return
@@ -321,9 +307,8 @@ const function build<C, V, S>(
 				break
 			end
 
-			-- Fired before the body, so a listener reading the machine back sees
-			-- the state whose body is about to start, and fired whether or not
-			-- there is a body: the transition happened either way.
+			-- A listener can read the new name here, but the new handler
+			-- hasn't run yet. The listener can even destroy the machine.
 			self.changed:Fire(entry.state, previous, table.unpack(entry.args, 1, entry.args.n))
 
 			if destroyed then
@@ -361,9 +346,8 @@ const function build<C, V, S>(
 			assert(type(states[state]) == "function", `[StateMachine] Unknown state {tostring(state)}`)
 		end
 
-		-- Compared against the tail rather than the running state, so a burst
-		-- decides its own no-ops: `A -> B -> A` is three transitions, and only a
-		-- repeat of what was last asked for is nothing.
+		-- If we're in A and B is already queued, asking for A means we
+		-- want to come back after B. Only a second B is redundant.
 		const tail = if #queue > 0 then queue[#queue].state else currentState
 		if tail == state then
 			return
@@ -377,14 +361,8 @@ const function build<C, V, S>(
 		return currentState
 	end
 
-	--[[
-		Runs the initial state's body.
-
-		Separate from construction because a body running inside the constructor
-		runs before the caller has finished wiring the machine it is being handed,
-		and several callers hold that machine in an upvalue their bodies read
-		back. `start()` is where they say the wiring is done.
-	]]
+	-- Waiting for start() gives you time to connect to changed and
+	-- capture the machine in callbacks before the first handler runs.
 	function self.start(name: any, ...: any)
 		if started or destroyed then
 			return
@@ -407,8 +385,8 @@ const function build<C, V, S>(
 		end
 		destroyed = true
 
-		-- Cleared rather than drained: what is queued was decided for a machine
-		-- that was still running.
+		-- A handler may have queued more states before calling destroy().
+		-- Drop their arguments now, including any callbacks they hold.
 		table.clear(queue)
 		self.changed:Destroy()
 		if typed then
@@ -428,45 +406,31 @@ const function build<C, V, S>(
 end
 
 --[=[
-	new(initialState, context, states)
-	=================================
+	@tag Cleanup
 
-	Creates a machine that owns its own state. Nothing changes it but
-	`enterState`, and every call to that runs the new state's body before the
-	call returns -- including calls made from inside a body, which are queued and
-	run in the order they were asked for once the body that asked finishes.
+	new
+	===
 
-	Params:
-		- initialState (V)
-			The state the machine starts in. Its body does not run until
-			`start()`.
-		- context (C)
-			Arbitrary data every body reads through `self.context`. Useful for
-			sharing references such as a player or a frame.
-		- states ({[V]: State<S>})
-			Table mapping each state to the body that runs on entering it. A
-			state with no body is entered and announced like any other, it simply
-			has nothing to run. The type it names is the machine its bodies are
-			written against, which may carry more than this constructor returns.
+	Use this when you want to change states yourself and keep each state's
+	connections and tasks in a cleanup bin.
 
-	Behaviour:
-		- Every transition runs its body exactly once, in the order transitions
-		  were decided. None is skipped and none nests.
-		- On each transition the previous body's bin is emptied, `changed` fires,
-		  and then the new body runs.
-		- Transitioning to the state last asked for is a no-op.
-		- A body must not yield; one that does raises and its thread is cancelled.
-		- A body that errors is reported and the queue keeps draining.
-		- There is no automatic destroy -- call `destroy()` when the owning
-		  context shuts down.
+	Call `machine.start()` to run the initial handler. After that, call
+	`machine.enterState(name)` to switch states. Each handler receives the
+	machine as `self`. Read shared data from `self.context` and put anything
+	that should stop when you leave in `self.bin`.
 
-	Errors:
-		- `enterState` before `start()`.
+	When you switch states, the machine empties the bin, fires `changed`
+	and runs the next handler. A state without a handler still fires
+	`changed`. Asking for the same state twice in a row does nothing.
 
-	Returns:
-		- fsm (DriverFsm<C, V>)
-			The machine. A caller whose machine carries transition arguments or
-			verbs of its own casts it to that type at the call site.
+	Handlers must finish without yielding. If a handler calls `enterState`,
+	it gets to finish before the next handler runs. If it raises an error,
+	the machine reports it and continues with any queued requests.
+
+	@return DriverFsm -- Call `destroy()` when you're done to empty the last bin
+	    and disconnect listeners.
+
+	@error "before start()" -- Raised if you call `enterState` before `start`.
 ]=]
 function StateMachine.new<C, V, S>(
 	initialState: V,
@@ -489,40 +453,27 @@ function StateMachine.new<C, V, S>(
 end
 
 --[=[
-	wrapSource(source, context, states)
-	==================================
+	@tag Cleanup
 
-	Creates a machine that follows state owned somewhere else, and runs a body
-	each time that source reports a new one. Use it when truth already lives in a
-	system this machine has no business writing -- a replica is the case it
-	exists for.
+	wrapSource
+	==========
 
-	The machine cannot be driven: there is no `enterState`, and the source owner
-	is the only thing that moves it. What the machine owns is the lifecycle
-	around what the source says, not the saying of it.
+	Use this when another system decides which state you're in. For
+	example, the server can start a round while the client follows
+	along and removes the lobby countdown.
 
-	Params:
-		- source (StateSource<V, A...>)
-			`get()` for the current state and `changed(handler)` for later ones.
-			`changed` must return something bin-compatible, such as a connection
-			or a cleanup function.
-		- context (C)
-			Arbitrary data every body reads through `self.context`.
-		- states ({[V]: State<S>})
-			Table mapping each state to the body that runs on entering it, named
-			by the machine those bodies are written against, as `new` describes.
+	`wrapSource` calls `source.get()` and subscribes to `source.changed`
+	immediately. Call `start()` to run the current handler. An update
+	that arrives before `start()` can already run a handler.
 
-	Behaviour:
-		- Every state the source reports runs its body, in the order reported. A
-		  source that delivers several in one frame -- remotes firing together --
-		  runs all of them.
-		- What the source coalesced before the machine saw it is gone: a mutable
-		  cell holds a value, not a sequence.
-		- Otherwise as `new`: bin emptied, `changed` fired, body run, no nesting.
+	Handlers use `self.context` and `self.bin` just as they do with `new`.
+	Only the source can change the state. If it skips an intermediate
+	value, the machine has no way to recover it.
 
-	Returns:
-		- fsm (FollowerFsm<C, V, A...>)
-			The machine, carrying whatever the source reports past `previous`.
+	@param source -- Its `changed(handler)` must return a connection or a
+	    function that unsubscribes the handler.
+	@return FollowerFsm -- Call `destroy()` to unsubscribe and clean up the
+	    current state.
 ]=]
 function StateMachine.wrapSource<C, V, S, A...>(
 	source: StateSource<V, A...>,
@@ -532,9 +483,8 @@ function StateMachine.wrapSource<C, V, S, A...>(
 	const binRoot: { [any]: any } = {}
 	const self, control = build(source.get(), context, states, binRoot)
 
-	-- The source's own `previous` is dropped. This machine reports the
-	-- transition *it* made, and if the source coalesced two of them upstream the
-	-- state it names as previous is one this machine was never in.
+	-- If the source went A -> B -> C and only told us about C, our
+	-- previous state was A even if the source reports B.
 	table.insert(binRoot, source.changed(function(current: V, _previous: V?, ...: any)
 		control.enqueue(current, ...)
 	end))
@@ -548,14 +498,29 @@ end
 	typed
 	=====
 
-	Declare a record of payload signatures and annotate the handler table with
-	`States<Context, Moves>`. Call `StateMachine.typed<<Context, Moves>>(ctx, states)`
-	and supply the initial name and payload to `start`. See docs/state-machine.md.
+	Use `typed` when each state needs different arguments. For example,
+	`machine.enter("Attacking", attack)` needs an attack, while
+	`machine.enter("Idle")` needs only the name.
 
-	Setup and returned cleanup must finish synchronously. Use the entry's
-	`on`, `spawn`, `delay` and `add` for work that should stop on exit.
-	Repeated requests for the same state are ignored even with new arguments.
-	An untyped caller is responsible for validating payloads at runtime.
+	In the combat example, `Moves` lists the arguments. Annotate the
+	handlers with `StateMachine.States<Context, Moves>`, then create the
+	machine with `StateMachine.typed<<Context, Moves>>(ctx, states)`.
+	Luau checks both the calls and the handlers. See docs/state-machine.md
+	for a complete combat controller.
+
+	Call `machine.start("Idle")` to enter the first state. Each handler
+	receives the shared context, a fresh scope and the arguments for that
+	state. Use `state.on`, `state.delay` and `state.spawn` for work that
+	should stop when you leave. You can also return a cleanup function.
+
+	Neither the handler nor its cleanup may yield. Asking for the same
+	state twice in a row won't restart it, even if the arguments change.
+
+	@return IMachine -- Call `destroy()` to clean up the active state and
+	    discard any requests still waiting to run.
+
+	@error "Call start before enter" -- Raised if you call `enter` before `start`.
+	@error "Unknown state" -- Raised if the requested state has no handler.
 ]=]
 function StateMachine.typed<C, M>(context: C, states: States<C, M>): IMachine<M>
 	const self, control = build(nil :: any, context, states :: any, {}, true)

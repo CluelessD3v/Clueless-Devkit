@@ -4,7 +4,7 @@
 	Author: Clueless_Dev (1761758398)
 	Updated: 27/01/01
 
-	Manual entry point for the standalone test project. No automatic startup.
+	Run these checks from the server command bar in Play. See tests/README.md.
 ]]
 
 const cases = require(script.Parent.StateMachine_Test)
@@ -18,8 +18,8 @@ const stress = require(script.Parent.Stress)
 	run
 	===
 
-	Run in Play. Call the returned remaining() after a GC cycle to check
-	weak payload references. The test does not force garbage collection.
+	Call results.remaining() again after garbage collection to see how
+	many of the tables we passed to Live are still reachable.
 ]=]
 const function run()
 	local passed = 0

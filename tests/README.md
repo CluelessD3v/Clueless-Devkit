@@ -1,30 +1,24 @@
-# State machine checks
+# Testing the state machine
 
-The [combat example](StateMachine/CombatController.luau) uses a table for
-movement so it doesn't need a character, assets or a data store. The test
-project is separate from the default game.
+If you change how a state ends, try interrupting an attack. Can the
+old hit still land? Does the character get their speed back? What if
+the hit itself starts a stun?
 
-## Check the types
-
-From this folder, use a Luau LSP that supports `const` and explicit type
-arguments (tested with 1.71.0) and a Roblox definitions file.
-
-```sh
-rojo sourcemap state-machine.project.json -o sourcemap.json
-luau-lsp analyze --sourcemap=sourcemap.json --defs=PATH_TO_ROBLOX_DEFINITIONS --ignore="**/NamedSignal/**" ../src/Devkit/StateMachine.luau StateMachine
-```
-
-The ignore filter suppresses existing diagnostics inside the vendored signal
-implementation. Its exported types still resolve. The checked files should
-pass. In a scratch copy, remove the `-- REJECT ` prefix from the nine lines
-in [Types](StateMachine/Types.luau) and run it again. Expect a diagnostic on
-each line. For handler checks, change the recovery argument to `false`, read
-`attack.missing` or pass an argument to `onReady` in the controller.
+The [combat controller](StateMachine/CombatController.luau) keeps the
+character's speed in a table so we can try all three without a rig.
+The tests have their own Rojo project. You can run them without
+starting your game.
 
 ## Run in Studio
 
-Build from this folder with `rojo build state-machine.project.json -o checks.rbxlx`.
-Open the result, start Play and run this in the server command bar.
+From the `tests` folder, build a place with the controller and the
+checks in `ServerStorage.Tests`.
+
+```sh
+rojo build state-machine.project.json -o checks.rbxlx
+```
+
+Open `checks.rbxlx`, start Play and run this in the server command bar.
 
 ```lua
 local results = require(game.ServerStorage.Tests.Run)()
@@ -33,41 +27,99 @@ task.wait(10)
 print("Payloads still reachable", results.remaining())
 ```
 
-Expect 10 lifecycle cases, 90 signal interruptions, 90 timers and 90 attacks.
-Thirty attacks are destroyed immediately. Of the 60 hits, 30 cause a stun
-inside the hit callback. A stale recovery request must never override that
-stun. The scheduler checks exercise real frame timing. If they fail on a
-busy server, inspect the event counts and timing before interpreting the result.
+You should get 10 passing [lifecycle tests](StateMachine/StateMachine_Test.luau).
+The other two tables tell you what happened when we interrupted callbacks
+and repeatedly created and destroyed machines.
 
-The stress pass creates 10,000 machines and enters the resource-owning state
-twice per machine. Expect 40,000 disposals and zero stale or resumed workers.
-`cpu` is elapsed time in seconds inside the measured loops, excluding frame
-waits. It isn't process CPU usage. The loop is labelled `DevkitStateBurst`
-in the MicroProfiler.
+### Why did only 60 of the 90 attacks land?
 
-The weak table tracks one payload per machine. The first sample can include
-objects awaiting collection. Recheck after GC advances. Ten seconds doesn't
-guarantee a collection. `gcinfo()` includes other activity in the VM. A zero
-weak count establishes that the sampled payloads were released.
+[Scheduler](StateMachine/Scheduler.luau) destroys every third machine
+before the hit can land. Of the 60 hits left, half stun the attacker.
+If the old attack manages to put the character into recovery afterwards,
+it cuts the stun short and the test fails.
+
+The same test fires a signal 90 times. Each time, the listener starts,
+waits a frame and tries to change a counter. A timer ends the state
+while the listener is waiting. Both callbacks should have started 90
+times, and neither should have changed the counter after the state ended.
+Look for `events = 90`, `timers = 90` and `stale = 0`.
+
+These checks use Studio's scheduler. If a count is off, check which
+callbacks started and which resumed before drawing conclusions about
+what leaked.
+
+### Is the machine still holding onto anything?
+
+[Stress](StateMachine/Stress.luau) creates 10,000 machines. Each one
+enters `Live` twice. Each visit registers one cleanup function with
+`state.add` and returns another. That's where `exits = 40000` comes
+from. Both `stale` and `resumed` should be zero.
+
+We also give each machine a table and keep a weak reference to it.
+That lets us count how many tables are left without keeping them alive
+ourselves. `stats.retained` is the first count. `results.remaining()`
+counts again whenever you call it.
+
+If the second count is still above zero, give the garbage collector
+time to run. Ten seconds is just a convenient time to check. A count
+of zero tells us the collector reclaimed all the tables we tracked.
+The memory readings from `gcinfo()` include other scripts too.
+
+For timing, look for `DevkitStateBurst` in the MicroProfiler.
+`stats.cpu` measures elapsed seconds inside the test loops. It excludes
+the waits between batches and doesn't measure total CPU usage.
+
+## Check the types
+
+Try passing a number to `Attacking` in [Types.luau](StateMachine/Types.luau).
+Luau should catch that before you press Play.
+
+To check all the examples together, run these commands from `tests`.
+Point `--defs` at your Roblox definitions file. We used Luau LSP 1.71.0,
+which understands `const` and explicit type arguments.
+
+```sh
+rojo sourcemap state-machine.project.json -o sourcemap.json
+luau-lsp analyze --sourcemap=sourcemap.json --defs=PATH_TO_ROBLOX_DEFINITIONS --ignore="**/NamedSignal/**" ../src/Devkit/StateMachine.luau StateMachine
+```
+
+The first run should pass. We ignore existing diagnostics inside
+`NamedSignal` while still checking code that uses its exported types.
+
+In a scratch copy, remove the `-- REJECT ` prefix from the nine calls
+in `Types.luau` and run the checker again. You should get an error on
+each of those lines. You can also try passing `false` to `Recovering`
+inside the attack, reading `attack.missing` or calling `onReady(1)`.
+Luau should catch all three inside the controller.
 
 ## Miami Retreat Dev, 2027-01-01
 
-Isolated Play sessions only. No changes to the saved place.
+We ran the checks in Play on both the client and the server. The
+saved place didn't change. We also tried two things outside the test
+runner to see what happened to ongoing work after `destroy()`.
 
-| Probe | Observed |
+| Check | What happened |
 | --- | --- |
-| 10,000 machines per side, client and server | 40,000 disposals each, zero stale callbacks, zero suspended workers resuming after exit, zero payloads remaining after collection |
-| Scheduler cases on each side | 90 events, 90 timers, 60 hits, 30 completed stuns, zero stale writes |
-| 300 server loops and Heartbeat listeners | 2,700 loop ticks and 2,100 events before destroy, zero additional calls during 60 frames after destroy |
-| Raw task control | Both unmanaged tasks ran after destroy. The managed equivalents and a registered raw timer did not. Yielding setup and cleanup each reported an error and did not resume. |
+| 10,000 machines on each side | Each side ran 40,000 cleanup functions. No old callbacks ran and no suspended tasks resumed after exit. The collector reclaimed all the tables we tracked. |
+| Interrupted callbacks on each side | Each side recorded 90 events, 90 timers, 60 hits and 30 completed stuns. Neither side recorded a write after exit. |
+| 300 server loops and Heartbeat listeners | We counted 2,700 loop iterations and 2,100 events before destruction. Neither count changed over the next 60 frames. |
+| Tasks started directly and through the state | Both unregistered tasks ran after destruction. The tasks we started through the state and the timer we registered with `state.add` stopped. Waiting in setup or cleanup produced an error in each case. Neither function resumed. |
 
-In four server runs of 5,000 alternating transitions per case, an empty
-manual state took 1.07–1.47 µs per transition and an empty typed state took
-2.60–3.66 µs. Registering a 60-second timer on each entry and cancelling
-on exit took 2.55–4.14 µs with a manual bin and 4.54–5.28 µs with
-`state.delay`. These are local elapsed times, including cleanup, with frame
-waits excluded. They are useful for comparing ownership costs in this run.
+### What did the extra cleanup cost?
 
-These checks cover serial scheduler interleavings and sampled lifetimes.
-They don't prove the absence of leaks or races in arbitrary gameplay code,
-parallel Actors or callbacks that create unregistered work.
+We switched back and forth between two states 5,000 times per run.
+Here are the ranges across four server runs, including cleanup time
+and excluding waits between frames.
+
+| Work per transition | `new` with a manual bin | `typed` with a scope |
+| --- | ---: | ---: |
+| Run an empty function | 1.07–1.47 µs | 2.60–3.66 µs |
+| Start a 60-second timer and cancel it on exit | 2.55–4.14 µs | 4.54–5.28 µs |
+
+The manual bin was faster in these runs. If you're choosing between
+the two for a busy part of your game, measure how often it actually
+changes state.
+
+These checks exercise callbacks taking turns on the same scheduler.
+They don't cover parallel Actors or every way your own callbacks
+might share data or start work outside the machine.

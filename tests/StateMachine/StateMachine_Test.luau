@@ -4,17 +4,17 @@
 	Author: Clueless_Dev (1761758398)
 	Updated: 27/01/01
 
-	Runtime contract cases for a Studio t.test runner. Static cases live in Types.
+	These checks run in Studio. Types.luau covers mistakes Luau can catch earlier.
 ]]
 const StateMachine = require(game:GetService("ReplicatedStorage").Devkit.StateMachine)
 const create = require(script.Parent.CombatController)
 
 return function(t: any)
 	const expect = t.expect
-	-- Exercise the runtime boundary separately from the static fixtures.
+	-- Some tests deliberately make calls the type checker would reject.
 	const typed = StateMachine.typed :: any
 
-	-- Queued arguments are associated with a specific entry, including nil holes.
+	-- A nil between two arguments shouldn't swallow the callback after it.
 	t.test("preserves callbacks and nils in FIFO order", function()
 		const log = {}
 		const machine = typed(log, {
@@ -34,7 +34,7 @@ return function(t: any)
 		expect.deepEqual(log, {"end A", "exit A", 5, "C"})
 	end)
 
-	-- Same-state transitions coalesce even with a new payload.
+	-- Changing the arguments alone shouldn't restart the state.
 	t.test("start forwards its payload exactly once", function()
 		const seen = {}
 		const machine = typed(seen, {
@@ -47,7 +47,7 @@ return function(t: any)
 		expect.deepEqual(seen, {3})
 	end)
 
-	-- Old handles stay invalid even when the name matches again.
+	-- A callback from the first A shouldn't be able to end the second A.
 	t.test("expires each visit independently", function()
 		const scopes = {}
 		const machine = typed(scopes, {
@@ -65,7 +65,7 @@ return function(t: any)
 		expect.falsy(scopes[2].isActive())
 	end)
 
-	-- Destruction during setup cannot lose the returned disposer.
+	-- Setup can return a cleanup function after the machine is already gone.
 	t.test("cleans late registrations and drops queued states", function()
 		local calls = 0
 		local machine: any
@@ -83,7 +83,7 @@ return function(t: any)
 		expect.equal(calls, 2)
 	end)
 
-	-- Immediate changed listeners can destroy before dispatch.
+	-- A changed listener can destroy the machine before the state runs.
 	t.test("destroy in changed skips setup", function()
 		local calls = 0
 		const machine = typed({}, { A = function() calls += 1 end })
@@ -92,7 +92,7 @@ return function(t: any)
 		expect.equal(calls, 0)
 	end)
 
-	-- Cleanup can trigger the very signal being observed.
+	-- Stopping an animation during cleanup could fire its Stopped event.
 	t.test("disconnects before the returned exit callback", function()
 		const signal = Instance.new("BindableEvent")
 		local disconnected = false
@@ -108,7 +108,7 @@ return function(t: any)
 		expect.truthy(disconnected)
 	end)
 
-	-- Errors at the public boundary leave the machine usable.
+	-- A bad request shouldn't prevent the next valid one.
 	t.test("rejects unknown states and early entry", function()
 		const machine = typed({}, { Idle = function() end })
 		expect.throws(function() machine.enter("Idle") end)
@@ -119,7 +119,7 @@ return function(t: any)
 		machine.destroy()
 	end)
 
-	-- Interrupting a combat action restores the previous movement speed.
+	-- The stun should remember the speed from before the attack.
 	t.test("restores speed after attack and stun", function()
 		const ctx = {speed = 25}
 		const machine = create(ctx)
@@ -133,7 +133,7 @@ return function(t: any)
 		expect.equal(ctx.speed, 25)
 	end)
 
-	-- The old driver still receives self and keeps its reusable bin.
+	-- A handler created with new can still register cleanup in self.bin.
 	t.test("preserves existing drivers", function()
 		local exits = 0
 		const machine = StateMachine.new("A", {}, {
@@ -149,7 +149,7 @@ return function(t: any)
 		machine.destroy()
 	end)
 
-	-- External sources keep ownership of state and detach on teardown.
+	-- Destroying the follower twice should only unsubscribe once.
 	t.test("preserves followers and disconnects once", function()
 		local notify: any
 		local exits = 0

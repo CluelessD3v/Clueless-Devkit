@@ -4,8 +4,8 @@
 	Author: Clueless_Dev (1761758398)
 	Updated: 27/01/01
 
-	Run in an isolated Studio playtest. Observe actual scheduler resumes,
-	signal delivery and GC reachability independently of process memory.
+	Each machine gets a table of its own. We keep a weak reference so
+	we can count how many tables survive after the machines are gone.
 ]]
 const StateMachine = require(game:GetService("ReplicatedStorage").Devkit.StateMachine)
 

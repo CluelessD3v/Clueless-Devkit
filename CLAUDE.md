@@ -82,7 +82,10 @@ Use this format on any exported function with non-obvious behaviour or parameter
 
 **Bin pattern** — a bin is a plain table that works like a Janitor: you stash cleanup work into it (connections, threads, functions, instances) during setup, then call `CleanupUtil.empty(bin)` to run all of it at once. The `ObservableUtil.observe*` functions return cleanup functions, making them directly bin-compatible via `table.insert`.
 
-A bin can be owned by anything — a module, a per-player scope, a UI component. `StateMachine` is one consumer that manages a bin for you: it auto-empties `self.bin` before each state handler runs, so anything inserted during a state is torn down on the next transition without any manual cleanup call.
+Keep a bin for as long as you need the things inside it. A player bin might
+last until the player leaves, while a menu bin might only last until the
+menu closes. With `StateMachine.new` and `wrapSource`, the machine empties
+`self.bin` each time you leave a state.
 
 ```lua
 -- Each state handler is a named const function in its own module, returned directly.
@@ -177,19 +180,28 @@ For function inputs, `assert(coroutine.yield())` propagates a callback error.
 
 ### `StateMachine`
 
-Use `ObservableUtil.attributeChanged` for a simple reaction and
-`ObservableUtil.observeAttribute` when each reaction creates resources.
-Use a state machine when the behavior has named states and transitions.
+If a label just needs to display the current round, use
+`ObservableUtil.attributeChanged`. If each update starts a timer that
+you'll need to cancel, `ObservableUtil.observeAttribute` gives you a bin
+for it. The equivalents for ValueObjects are `valueChanged` and
+`observeValue`.
 
-Use [`StateMachine.typed`](docs/state-machine.md) for a different payload per state.
-Annotate the handler table with `StateMachine.States<Context, Moves>`. Own
-work with `state.on`, `state.delay`, `state.spawn` and `state.add`. Setup
-and returned cleanup must never yield. Raw tasks require explicit ownership.
+Reach for a state machine when the round itself has rules for what
+happens in the lobby, during a match and when the match ends.
 
-`StateMachine.new` owns its state; `StateMachine.wrapSource` follows an external
-source. Both use `CleanupUtil` to empty the active state's bin before the next
-state body runs. The same observer choices exist for ValueObjects through
-`valueChanged` and `observeValue`.
+- Use `StateMachine.typed` when the states take different arguments.
+  Describe them once in `Moves` and annotate the table of functions
+  with `StateMachine.States<Context, Moves>`. The
+  [combat example](docs/state-machine.md) shows how that works.
+- Use `StateMachine.new` if you want to call `enterState` and manage
+  tasks and connections in `self.bin`.
+- Use `StateMachine.wrapSource` if something else decides the state
+  and you need to follow it.
+
+In a typed state, use `state.on`, `state.delay` or `state.spawn` for work
+that should stop when you leave. Register other resources with
+`state.add`. You can return a function to undo changes such as a temporary
+speed boost. Neither the state function nor its cleanup may yield.
 
 ### `SpringInstance`
 
