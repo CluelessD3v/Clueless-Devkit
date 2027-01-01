@@ -3,7 +3,7 @@
     View (Client)
     =============
     Author: Clueless_Dev (1761758398)
-    Updated: 26/12/12
+    Updated: 27/01/01
 
     A view opens and closes a piece of UI. A shop, for example, can
     listen for purchases while it's open and stop when the player leaves.
@@ -27,7 +27,7 @@
 
 const CleanupUtil = require(script.Parent.CleanupUtil)
 const NamedSignal = require(script.Parent.NamedSignal)
-const ObservableValue = require(script.Parent.ObservableValue)
+const Observable = require(script.Parent.Observable)
 
 type Bin = CleanupUtil.RCleanupBin
 type Root = GuiObject | LayerCollector
@@ -43,10 +43,8 @@ export type ViewParams<O... = (), C... = ()> = {
 export type IView<O... = (), C... = ()> = {
     read instance: Root,
     read bin: Bin,
-    read state: {
-        read Value: ViewState,
+    read state: Observable.IReadable<ViewState, NamedSignal.Connection<Listener>> & {
         read Changed: NamedSignal.Signal<Listener>,
-        read Observe: (callback: Listener, skip: boolean?) -> NamedSignal.Connection<Listener>,
     },
     open: (O...) -> (),
     close: (C...) -> (),
@@ -121,7 +119,7 @@ end
     @return IView -- Keep its destroy function in the owning controller's bin.
 ]=]
 function View.new<O..., C...>(root: Root, params: ViewParams<O..., C...>?): IView<O..., C...>
-    const state = ObservableValue.new("Closed" :: ViewState)
+    const state = Observable.new<<ViewState>>("Closed")
     const lifetime: Bin = {}
     local active: Phase? = nil
     local destroyed = false

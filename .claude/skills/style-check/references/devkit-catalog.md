@@ -14,20 +14,18 @@ bin tables; `empty` also clears their parent entries. `cleanKeys` and `emptyKeys
 target selected entries. `nest` attaches a child bin; `extend` attaches one that
 detaches when cleaned. Cleanup callbacks execute inline and may yield or raise.
 
-## ObservableUtil
+## Observable
 
-**Path:** `ReplicatedStorage.Devkit.ObservableUtil`; public access: `Devkit.ObservableUtil`.
+Pass an owner bin first to `Observable.Lifecycle` and `Observable.Reactive`.
+Lifecycle callbacks receive a bin per object. Use `attributeChanged` or
+`propertyChanged` to update existing UI. Use `observeScoped`, `observeValue`,
+`observeAttribute` or `observeSource` when each update needs a fresh bin.
+The helpers register cleanup themselves. Put independent tasks in the bin.
 
-Use change listeners for simple reactions and `observeAttribute`, `observeValue`,
-`observeSource`, or `observeObservable` for callbacks that create resources.
-The observers reuse a state bin, empty it before each callback, and return cleanup
-for both the subscription and current state. Listeners deliver initial state unless
-`skip` is true; observers always deliver it. Store returned cleanup in the owner.
-Player, character, tag, child, descendant, touch, and click helpers live here too.
-
-`Devkit.RCleanupBin`, `Devkit.ISource<T>`, and `Devkit.IObservable<T>` are exported
-from the main Devkit module. Internally, require the specific child when only one
-utility is needed; requiring CleanupUtil does not initialize the full facade.
+Create local values with `Devkit.Observable.new`. Calling `hp(50)` notifies
+observers. Use `hp(50, false)` to write silently. Store the connection from
+`hp.Observe` in the listener's bin and `hp.Destroy` in the owner's bin.
+Use `Devkit.IReadable<T>` when a consumer just needs `Value` and `Observe`.
 
 ## ResumeAfter
 
@@ -96,7 +94,7 @@ timers (`state.delay`) or track suspended listeners (`state.on`).
 With `StateMachine.new`, you change states yourself. With
 `StateMachine.wrapSource`, you follow a value someone else controls.
 Both empty `self.bin` when you leave a state. If you're just reacting to
-one attribute, see `ObservableUtil.attributeChanged` and `observeAttribute`.
+one attribute, see `Observable.Reactive.attributeChanged` and `observeAttribute`.
 
 ---
 
@@ -128,7 +126,7 @@ Use `easeValue` for numbers you want to read each frame.
 ## Tagged
 **Path:** `ReplicatedStorage.Devkit.Tagged`
 
-Drop-in for raw `CollectionService` calls. Maintains a live-updated internal cache per tag, making repeated reads cheap. Use `Tagged.all(tag)` for a snapshot, `Tagged.first`, `Tagged.withAncestor`, `Tagged.firstWithAncestor`, `Tagged.firstDescendant`, `Tagged.descendantsWhichAre` for filtered queries. Use the reactive `Tagged.observe` / `Tagged.observeWithAncestor` instead of `GetInstanceAddedSignal` — they also fire for already-tagged instances and clean up automatically. Prefer `ObservableUtil.tag` / `ObservableUtil.tagInstance` for reactive patterns; use `Tagged` when you need a snapshot or filtered query.
+Drop-in for raw `CollectionService` calls. Maintains a live-updated internal cache per tag, making repeated reads cheap. Use `Tagged.all(tag)` for a snapshot, `Tagged.first`, `Tagged.withAncestor`, `Tagged.firstWithAncestor`, `Tagged.firstDescendant`, `Tagged.descendantsWhichAre` for filtered queries. Use the reactive `Tagged.observe` / `Tagged.observeWithAncestor` instead of `GetInstanceAddedSignal` — they also fire for already-tagged instances and clean up automatically. Prefer `Observable.Lifecycle.tag` / `Observable.Lifecycle.tagInstance` for reactive patterns; use `Tagged` when you need a snapshot or filtered query.
 
 ---
 
@@ -157,15 +155,6 @@ Functional table utilities: `merge`, `mergeKeys`, `map`, `filter`, `filterKeys`,
 **Example:** [DiceExample](../../../../src/Game/README.md#networking-with-zap)
 
 Write the messages in the feature's `Network.zap`. Run `Zap.bat` to generate the two `Network.luau` children. A Service and its Controller both call `require(script.Network)`. Use the generated methods directly. Bind callbacks in `onInit`; put a disconnect function in a cleanup bin if the listener ends before the session.
-
----
-
-## ObservableValue
-**Path:** `ReplicatedStorage.Devkit.ObservableValue`
-
-Create a value with `const health = Devkit.ObservableValue.new(100)`. Assigning `health.Value = 80` fires `Changed(80, 100)`; calling `health(50)` updates it silently. Equal values only fire when `FireIfSameValue` is true.
-
-`health.Observe(callback)` immediately calls `callback(health.Value, nil)` and returns a connection. Use `health.Observe(callback, true)` to skip that first call for this listener only. Put the connection in the listener's cleanup bin and `health.Destroy` in the owner's bin. Use `ObservableUtil.observeObservable` when each value needs its own cleanup.
 
 ---
 

@@ -17,6 +17,7 @@ const LineUtil = require(script.LineUtil)
 const NamedSignal = require(script.NamedSignal)
 const NoiseUtil = require(script.NoiseUtil)
 const NumberFormatUtil = require(script.NumberFormatUtil)
+const Observable = require(script.Observable)
 const ObservableUtil = require(script.ObservableUtil)
 const ObservableValue = require(script.ObservableValue)
 const OffsetCamera = require(script.OffsetCamera)
@@ -39,7 +40,8 @@ const View = require(script.View)
 const WeightedTableUtil = require(script.WeightedTableUtil)
 
 export type RCleanupBin = CleanupUtil.RCleanupBin
-export type ISource<T> = ObservableUtil.ISource<T>
+export type IReadable<T> = Observable.IReadable<T>
+export type ISource<T> = Observable.ISource<T>
 export type IObservable<T> = ObservableUtil.IObservable<T>
 
 export type AttributeName =
@@ -138,7 +140,7 @@ export type Grid = Grids.Grid
 export type RBezierPath = LineUtil.RBezierPath
 export type FbmArgs = NoiseUtil.FbmArgs
 export type ClockFormat = NumberFormatUtil.ClockFormat
-export type ObservableValue<T> = ObservableValue.ObservableValue<T>
+export type ObservableValue<T> = Observable.ObservableValue<T>
 export type RWaypoint = PathUtil.RWaypoint
 export type WaypointParams = PathUtil.WaypointParams
 export type MoveDestination = PathUtil.MoveDestination
@@ -183,6 +185,7 @@ const Devkit = {
     NamedSignal = NamedSignal,
     NoiseUtil = NoiseUtil,
     NumberFormatUtil = NumberFormatUtil,
+    Observable = Observable,
     ObservableUtil = ObservableUtil,
     ObservableValue = ObservableValue,
     PathUtil = PathUtil,
@@ -255,7 +258,7 @@ if RunService:IsClient() then
     Devkit.Prisma = require(script.Prisma)
 
     const UserInputService = game:GetService("UserInputService")
-    const preferredInput = ObservableValue.new(UserInputService.PreferredInput)
+    const preferredInput = Observable.new<<Enum.PreferredInput>>(UserInputService.PreferredInput)
 
     --[=[
         @client
@@ -418,10 +421,14 @@ const function startPlayers<T>(loader: IPlayerLoader<T>, hooks: {PlayerHook<T>})
         end
     end
 
-    -- These two subscriptions live as long as the server. PlayerRemoving
-    -- also passes a reason; only the loader can signal an ended session.
-    ObservableUtil.player(join, function(player)
-        remove(player)
+    -- The loader owns in-flight reads. Let join finish its session check
+    -- after unload, even if the player leaves while load is yielding.
+    const session: RCleanupBin = {}
+    Observable.Lifecycle.player(session, function(bin, player)
+        bin.unload = function()
+            remove(player)
+        end
+        task.spawn(join, player)
     end)
 end
 

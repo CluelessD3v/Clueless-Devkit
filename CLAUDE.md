@@ -80,7 +80,7 @@ Use this format on any exported function with non-obvious behaviour or parameter
 
 ### Patterns
 
-**Bin pattern** — a bin is a plain table that works like a Janitor: you stash cleanup work into it (connections, threads, functions, instances) during setup, then call `CleanupUtil.empty(bin)` to run all of it at once. The `ObservableUtil.observe*` functions return cleanup functions, making them directly bin-compatible via `table.insert`.
+**Bin pattern** — a bin is a plain table that works like a Janitor: you stash cleanup work into it (connections, threads, functions, instances) during setup, then call `CleanupUtil.empty(bin)` to run all of it at once. Pass the bin directly to `Observable.Reactive` and `Observable.Lifecycle`.
 
 Keep a bin for as long as you need the things inside it. A player bin might
 last until the player leaves, while a menu bin might only last until the
@@ -98,23 +98,18 @@ const function inLobby(self: Types.PlayerFsm)
         -- teardown when state exits: cancel in-flight tweens, fade music out
     end)
 
-    -- ObservableUtil.observeAttribute returns a cleanup fn — insert it into self.bin
-    -- so the listener is also killed when the FSM exits this state
-    table.insert(self.bin, ObservableUtil.observeAttribute(GameState, 'MatchState', function(stateBin, state)
-        -- stateBin is emptied before each attribute change; put per-change cleanup here
-        table.insert(stateBin, ObservableUtil.attributeChanged(GameState, 'Timer', function(n)
-            -- react to timer tick
-        end))
-        table.insert(stateBin, function()
-            -- teardown when MatchState changes again (dismount UI, etc.)
+    const Reactive = Devkit.Observable.Reactive
+    Reactive.observeAttribute(self.bin, GameState, 'MatchState', function(stateBin, state)
+        Reactive.attributeChanged(stateBin, GameState, 'Timer', function(n)
+            -- Update the clock for this match.
         end)
-    end))
+    end)
 end
 
 return inLobby
 ```
 
-**Tag pattern** — apply a `CollectionService` tag only *after* an instance is fully initialised. Listeners added via `ObservableUtil.tag` are guaranteed to receive a ready object.
+**Tag pattern** — apply a `CollectionService` tag only *after* an instance is fully initialised. Listeners added via `Observable.Lifecycle.tag` are guaranteed to receive a ready object.
 
 **Config → attribute flow** — static config lives in Luau code tables under `Configs/`. Whether any of it gets serialised onto instance attributes is a feature-by-feature call: if other systems need to read a value at runtime without importing the config module, stamp it as an attribute; otherwise leave it in the table. `GameState` is the exception — it is a static `Instance` in `ReplicatedStorage` that acts as a global runtime state container, written to directly (not seeded from config).
 
@@ -133,26 +128,18 @@ Cleanup callbacks run inline and may yield or raise; cleanup order is unspecifie
 that removes its parent entry when cleaned. Keep unrelated state outside bins.
 The bin type is available from the main require as `Devkit.RCleanupBin`.
 
-### `Devkit.ObservableUtil`
+### `Devkit.Observable`
 
-Use `attributeChanged`, `propertyChanged`, `valueChanged`, `sourceChanged`,
-`observableChanged`, or `anyAttributeChanged` for callbacks that react to values.
-They deliver current state during registration unless `skip` is true, then listen
-for later changes. Store the returned connection or cleanup handle in the owner's bin.
-`observableChanged` supplies nil for the initial previous value; the others supply
-the current value in both slots.
+Pass an owner bin first to `Observable.Lifecycle` and `Observable.Reactive`.
+Lifecycle callbacks receive a bin per object. Use `attributeChanged` or
+`propertyChanged` to update existing UI. Use `observeScoped`, `observeValue`,
+`observeAttribute` or `observeSource` when each update needs a fresh bin.
+The helpers register cleanup themselves. Put independent tasks in the bin.
 
-When a callback creates resources for the current value, use `observeAttribute`,
-`observeValue`, `observeSource`, or `observeObservable`. Each passes a reusable
-state bin and empties it before the next callback. Its returned cleanup function
-ends the subscription and disposes of the current state's resources.
-
-Player, character, appearance, humanoid, team, tag, child, descendant, touch, and
-click helpers are also available. Their initial-delivery and return contracts
-differ; consult the module docs before choosing an owning bin.
-
-The main Devkit require exports `ISource<T>` for `get()` / `changed(callback)`
-sources and `IObservable<T>` for objects exposing `Value` and `Changed`.
+Create local values with `Devkit.Observable.new`. Calling `hp(50)` notifies
+observers. Use `hp(50, false)` to write silently. Store the connection from
+`hp.Observe` in the listener's bin and `hp.Destroy` in the owner's bin.
+Use `Devkit.IReadable<T>` when a consumer just needs `Value` and `Observe`.
 
 ### `Devkit.ResumeAfter`
 
@@ -181,8 +168,8 @@ For function inputs, `assert(coroutine.yield())` propagates a callback error.
 ### `StateMachine`
 
 If a label just needs to display the current round, use
-`ObservableUtil.attributeChanged`. If each update starts a timer that
-you'll need to cancel, `ObservableUtil.observeAttribute` gives you a bin
+`Observable.Reactive.attributeChanged`. If each update starts a timer that
+you'll need to cancel, `Observable.Reactive.observeAttribute` gives you a bin
 for it. The equivalents for ValueObjects are `valueChanged` and
 `observeValue`.
 
@@ -247,7 +234,7 @@ table.insert(bin, RunService.PostSimulation:Connect(callback))
 
 ### `Tagged`
 
-Drop-in for raw `CollectionService` calls with a live-updated internal cache. Prefer `ObservableUtil.tag` / `ObservableUtil.tagInstance` for reactive patterns; use `Tagged` when you need a snapshot or a filtered query (e.g. `Tagged.descendants`, `Tagged.withAncestor`).
+Drop-in for raw `CollectionService` calls with a live-updated internal cache. Prefer `Observable.Lifecycle.tag` / `Observable.Lifecycle.tagInstance` for reactive patterns; use `Tagged` when you need a snapshot or a filtered query (e.g. `Tagged.descendants`, `Tagged.withAncestor`).
 
 ### `SpatialQueryUtil`
 

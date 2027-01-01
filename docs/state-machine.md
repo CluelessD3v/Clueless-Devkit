@@ -478,5 +478,5 @@ See the [Studio checks](../tests/README.md) for the cost of the two cleanup
 styles in a small benchmark.
 
 For something as simple as updating a label when an attribute changes,
-I'd use [`ObservableUtil.attributeChanged`](../src/Devkit/ObservableUtil.luau)
+I'd use [`Observable.Reactive.attributeChanged`](reactivity.md#where-does-the-number-come-from)
 and skip the state machine altogether.

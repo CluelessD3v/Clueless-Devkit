@@ -3,7 +3,7 @@
     Stat (Shared)
     =============
     Author: Clueless_Dev (1761758398)
-    Updated: 26/12/12
+    Updated: 27/01/01
 
     A stat is a number several things can change independently. Say
     getting hit slows you down and you recover two points of speed per
@@ -25,8 +25,8 @@
 ]]
 
 const NamedSignal = require(script.Parent.NamedSignal)
-const ObservableUtil = require(script.Parent.ObservableUtil)
-const ObservableValue = require(script.Parent.ObservableValue)
+const Observable = require(script.Parent.Observable)
+const Changed = require(script.Parent.Observable.Listeners)
 
 export type StatModifierInfo = {
     read add: number?,
@@ -43,10 +43,8 @@ type Modifiers = { [string]: StatModifierInfo }
 type ValueListener = (current: number, previous: number?) -> ()
 type ModifierListener = (current: StatModifierInfo?, previous: StatModifierInfo?) -> ()
 
-type StatValue = {
-    read Value: number,
+type StatValue = Observable.IReadable<number, NamedSignal.Connection<ValueListener>> & {
     read Changed: NamedSignal.Signal<ValueListener>,
-    read Observe: (callback: ValueListener, skip: boolean?) -> NamedSignal.Connection<ValueListener>,
 }
 
 export type IStat = {
@@ -171,9 +169,9 @@ function Stat.new(base: number): IStat
     assert(math.abs(base) < math.huge, "[Stat.new] base must be finite")
     local modifiers: Modifiers = {}
     local rules = combine(modifiers)
-    const value = ObservableValue.new(base)
+    const value = Observable.new(base)
     const depleted = NamedSignal.new() :: NamedSignal.Signal<() -> ()>
-    const watchers: { [string]: ObservableValue.ObservableValue<StatModifierInfo?> } = {}
+    const watchers: { [string]: Observable.ObservableValue<StatModifierInfo?> } = {}
     const deadlines: { [string]: number } = {}
     local updatedAt = os.clock()
     local expiresAt = math.huge
@@ -286,7 +284,7 @@ function Stat.new(base: number): IStat
         observing = active
         if active then
             -- Start the first listener at the balance when it connected.
-            value(effective(sample(os.clock()), rules))
+            value(effective(sample(os.clock()), rules), false)
         end
         schedule()
     end)
@@ -310,7 +308,7 @@ function Stat.new(base: number): IStat
     const function observe(callback: ValueListener, skip: boolean?)
         assert(type(callback) == "function", "[Stat.Observe] expected a callback")
         assert(skip == nil or type(skip) == "boolean", "[Stat.Observe] skip must be a boolean")
-        return ObservableUtil.observableChanged({
+        return Changed.observableChanged({
             Value = effective(getBase(), rules),
             Changed = value.Changed,
         }, callback, skip)
@@ -504,7 +502,7 @@ function Stat.new(base: number): IStat
     const function observeModifier(name: string, callback: ModifierListener, skip: boolean?)
         sync()
         assert(name ~= "", "[Stat.observeModifier] expected a modifier name")
-        const watcher = watchers[name] or ObservableValue.new(modifiers[name] :: StatModifierInfo?)
+        const watcher = watchers[name] or Observable.new<<StatModifierInfo?>>(modifiers[name])
         watchers[name] = watcher
         return watcher.Observe(callback, skip)
     end

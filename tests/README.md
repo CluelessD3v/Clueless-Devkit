@@ -1,3 +1,39 @@
+# Testing Observable
+
+To try the [spectator panel](../docs/reactivity.md) under rapid changes,
+build the [Observable checks](Observable/Run.luau) from the `tests` folder.
+
+```sh
+rojo build observable.project.json -o observable-checks.rbxlx
+```
+
+Open the place, start Play and use the server command bar.
+
+```lua
+const results = require(game.ServerStorage.Tests.Run)()
+const stats = results.stats
+print(results.stale, results.removed, stats.calls, stats.closed)
+print("Seconds for 100,000 changes and 100,000 repeats", stats.seconds)
+print("Payloads still reachable", stats.remaining())
+task.wait(10)
+print("After a pause", stats.remaining())
+stats.destroy()
+```
+
+Expect `0, 100, 100000, 20000`. We cancel suspended callbacks, simulate
+100 character removals and send each number twice. Only the first
+write should notify the listener. Each of the 10,000 subscriptions
+creates two bins, one on connection and one on the next change.
+
+We also swap weapons 1,000 times. Both weapons fire after each swap,
+but only the equipped weapon should update the ammo display. Including
+the initial value and the value shown at each swap, that's 2,001 draws.
+
+The publisher stays alive while you check the weak references. A
+positive count can mean the collector hasn't run yet. Sample again
+after collection before investigating a leak. Call `stats.destroy()`
+when you've finished sampling.
+
 # Testing the state machine
 
 If you change how a state ends, try interrupting an attack. Can the

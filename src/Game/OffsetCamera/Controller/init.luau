@@ -3,7 +3,7 @@
     OffsetCamera (Client)
     =====================
     Author: Clueless_Dev (1761758398)
-    Updated: 26/12/12
+    Updated: 27/01/01
 
     Other players can see you look around even if they use the default
     camera. This feature never turns anyone's camera on.
@@ -14,30 +14,23 @@ const RunService = game:GetService("RunService")
 const Devkit = require(game:GetService("ReplicatedStorage").Devkit)
 const Network = require(script.Network)
 const OffsetCamera = Devkit.OffsetCamera
-const CleanupUtil = Devkit.CleanupUtil
-const ObservableUtil = Devkit.ObservableUtil
+const Observable = Devkit.Observable
 const Controller = {}
 
 const INTERVAL = 1 / 12
-const bins: { [Player]: Devkit.RCleanupBin } = {}
+const session: Devkit.RCleanupBin = {}
 
-const function watchPlayer(player: Player)
-    if player == Players.LocalPlayer or player.Parent ~= Players then
+const function watchPlayer(bin: Devkit.RCleanupBin, player: Player)
+    if player == Players.LocalPlayer then
         return
     end
-    const bin: Devkit.RCleanupBin = {}
-    bins[player] = bin
-    const characterBin = CleanupUtil.nest(bin)
-    bin.added, bin.removing = ObservableUtil.character(player, function(character)
-        CleanupUtil.empty(characterBin)
-        characterBin.look = ObservableUtil.attributeChanged(character, "OffsetCameraLook", function(angles)
-            OffsetCamera.setLookAngles(character, angles)
-        end)
+    Observable.Lifecycle.character(bin, player, function(characterBin, character)
         characterBin.reset = function()
             OffsetCamera.setLookAngles(character, nil)
         end
-    end, function()
-        CleanupUtil.empty(characterBin)
+        Observable.Reactive.attributeChanged(characterBin, character, "OffsetCameraLook", function(angles)
+            OffsetCamera.setLookAngles(character, angles)
+        end)
     end)
 end
 
@@ -51,13 +44,7 @@ end
     Forget the character's spring on respawn and the player's bin on leave.
 ]=]
 function Controller.onInit()
-    ObservableUtil.player(watchPlayer, function(player)
-        const bin = bins[player]
-        if bin then
-            CleanupUtil.empty(bin)
-            bins[player] = nil
-        end
-    end)
+    Observable.Lifecycle.player(session, watchPlayer)
 end
 
 --[=[

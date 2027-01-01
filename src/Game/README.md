@@ -181,7 +181,7 @@ Everyone else will see the fence once it's in Workspace.
 
 Keep the placement request and its reply in `ItemPlacement/Network.zap`.
 If you only need to tell another module on the same side, use
-`Devkit.NamedSignal` for an event or `Devkit.ObservableValue` for a local
+`Devkit.NamedSignal` for an event or [`Devkit.Observable.new`](../../docs/reactivity.md) for a local
 value you want to watch.
 
 ### Add a networked feature

@@ -9,7 +9,7 @@ The game has three server-driven phases — `lobby`, `match`, and `matchEnd` —
 | Kind | Convention | Example |
 |------|-----------|---------|
 | Roblox services | PascalCase | `Players`, `CollectionService` |
-| `require` results | PascalCase | `ObservableUtil`, `StateMachine` |
+| `require` results | PascalCase | `Observable`, `StateMachine` |
 | Luau types | PascalCase | `type RoundState = 'lobby' \| 'match'` |
 | Everything else | camelCase | `initPlayer`, `roundBin`, `spawnHazard` |
 
@@ -164,25 +164,26 @@ end
 return PlayerServer
 ```
 
-## ObservableUtil
+## Observable
 
-`ObservableUtil.attributeChanged` is the primary tool for reacting to attribute state. It fires the callback immediately with the current value (pass `skip = true` to suppress), then again on every change.
+`Observable.Reactive.attributeChanged` is the primary tool for reacting to attribute state. It fires the callback immediately with the current value (pass `skip = true` to suppress), then again on every change.
 
 `RoundCycle.onReady` can also listen for changes to `GameState.RoundState`:
 
 ```lua
 -- RoundCycle.luau  (onReady)
 const Devkit = require(ReplicatedStorage.Devkit)
-const ObservableUtil = Devkit.ObservableUtil
+const Observable = Devkit.Observable
 const CleanupUtil = Devkit.CleanupUtil
 
 function RoundCycle.onReady()
+    const session: Devkit.RCleanupBin = {}
     -- =================
     -- Round State Listener
     -- =================
     -- React to state transitions driven by the round loop below
     do
-        ObservableUtil.attributeChanged(GameState, 'RoundState', function(state: string)
+        Observable.Reactive.attributeChanged(session, GameState, 'RoundState', function(state: string)
             if state == 'match' then return end    -- [guard over nesting]
             local msg = `Round is now: {state}`   -- [backtick interpolation, never ..]
             print(msg)
@@ -273,9 +274,10 @@ The `match` state needs a per-frame hazard tick and a delayed transition to `mat
 const RunService = game:GetService("RunService")
 
 function RoundCycle.onReady()
+    const session: Devkit.RCleanupBin = {}
     local roundBin = {}
 
-    ObservableUtil.attributeChanged(GameState, 'RoundState', function(state: string)
+    Observable.Reactive.attributeChanged(session, GameState, 'RoundState', function(state: string)
         CleanupUtil.empty(roundBin) -- cancel all resources from the previous state
 
         if state == 'match' then
@@ -355,7 +357,7 @@ machine disconnects `tickHazards`, cancels the timer and calls
 `cleanupHazards` before the ten-second break begins. Call
 `round.destroy()` when you shut down the round controller.
 
-The client can watch `RoundState` with `ObservableUtil.observeAttribute`.
+The client can watch `RoundState` with `Observable.Reactive.observeAttribute`.
 If it needs separate handlers for the lobby, match and break, it can
 follow the same attribute through `StateMachine.wrapSource`.
 
@@ -438,7 +440,7 @@ The following utilities live in `src/Devkit/`.
 | **Tagged** | CollectionService helpers. Default for querying tagged descendants. |
 | **ProfileLoader** | Opens one ProfileStore session per player on the server and applies the game’s migrations. |
 | **StateMachine** | Start and clean up work as you change states. See the [round example](#state-pattern). |
-| **ObservableUtil** | Devkit subscriptions and scoped observers. Covered in [ObservableUtil](#observableutil). |
+| **Observable** | Devkit subscriptions and scoped observers. Covered in [Observable](#observable). |
 | **ResumeAfter** | Wait for one input with `first` or every input with `all`. Save the returned bin, then call `coroutine.yield()` on the next line. |
 | **CleanupUtil** | Devkit bin cleanup and nested ownership. Covered in [Bin pattern](#bin-pattern). |
 | **Zap** | Generate typed client and server messages for a feature. See [Replication](#replication). |

@@ -214,26 +214,27 @@ end
 
 ## Reactivity And Cleanup
 
-- Use `Devkit.CleanupUtil` for connection cleanup and scoped bins. Use `Devkit.ObservableUtil` for character lifecycle and reactive helpers.
-- Any connection, task, observer, spring, animation, or temporary state created for a lifecycle should have an owning cleanup bin or explicit cleanup function.
-- Use `CleanupUtil.empty`, `CleanupUtil.clean`, and `CleanupUtil.nest` instead of leaving raw connections unmanaged.
-- `ObservableUtil.observeValue`, `observeAttribute`, `observeSource`, and `observeObservable` pass a scoped bin as the first callback argument and fire immediately.
+Pass an owner bin first to `Observable.Lifecycle` and `Observable.Reactive`.
+Lifecycle callbacks receive a bin per object. Use `attributeChanged` or
+`propertyChanged` to update existing UI. Use `observeScoped`, `observeValue`,
+`observeAttribute` or `observeSource` when each update needs a fresh bin.
+The helpers register cleanup themselves. Put independent tasks in the bin.
+
+Create local values with `Devkit.Observable.new`. Calling `hp(50)` notifies
+observers. Use `hp(50, false)` to write silently. Store the connection from
+`hp.Observe` in the listener's bin and `hp.Destroy` in the owner's bin.
+Use `Devkit.IReadable<T>` when a consumer just needs `Value` and `Observe`.
 
 ```lua
-const Devkit = require(game:GetService("ReplicatedStorage").Devkit)
-const CleanupUtil = Devkit.CleanupUtil
-const ObservableUtil = Devkit.ObservableUtil
-const rootBin: Devkit.RCleanupBin = {}
-
-const function onValueChanged(bin: Devkit.RCleanupBin, current: string, previous: string)
-    -- Create per-state cleanup inside bin.
-end
-
-table.insert(rootBin, ObservableUtil.observeValue(someObjectValue, onValueChanged))
-
--- When the owning feature ends:
-CleanupUtil.empty(rootBin)
+const Observable = Devkit.Observable
+Observable.Lifecycle.character(panelBin, player, function(bin, character)
+    Observable.Reactive.attributeChanged(bin, character, "Health", function(hp)
+        label.Text = tostring(hp)
+    end)
+end)
 ```
+
+See [Reactivity and observability](docs/reactivity.md) for examples and migration.
 
 ## State And Replication
 
@@ -244,7 +245,7 @@ CleanupUtil.empty(rootBin)
 - Run `Zap.bat` after schema changes or feature moves. Commit both generated `Network.luau` files with the schema and callers. Never edit or reformat compiler output. Verify it with `Zap.bat -Check`.
 - Register listeners in `onInit`. Use `onReady` for initial requests. Server startup doesn't imply a client is listening. Validate permissions, cooldowns and game rules on the server.
 - Disabling a networked Service skips its paired Controller on the client. Keep `Network` reserved for the generated modules in these entry points.
-- Use `Devkit.NamedSignal` for local events and `Devkit.ObservableValue` for local reactive values. For complex replicated state, define how late joiners receive the initial state and subsequent changes.
+- Use `Devkit.NamedSignal` for local events and `Devkit.Observable.new` for local reactive values. For complex replicated state, define how late joiners receive the initial state and subsequent changes.
 
 ## Don'ts
 
