@@ -19,9 +19,23 @@ a function for each state. It calls that function once when you enter.
 With `StateMachine.typed`, you can return another function to run
 when you leave.
 
-I particularly like where that puts the code. If I want to know why
-swinging a sword slows me down, and when I get my speed back, I can
-find both answers in the same place.
+I took a fair bit of inspiration from the way Naughty Dog wrote
+states in [GOOL] and [GOAL], and later in their [DC] state scripts.
+
+What I liked was being able to find a behaviour by name and read
+through the whole thing in one place. I wanted the Devkit version
+to be just as approachable. If you know a bit of Luau, you should
+be able to open a combat controller you've never seen before, scroll
+down to `Attacking` and work out why swinging a sword slows you down
+and when you get your speed back.
+
+As it turns out, a table of functions gets us a surprisingly long way.
+Which is fortunate, because I wasn't particularly keen on writing a
+Lisp interpreter in Roblox.
+
+[GOOL]: https://all-things-andy-gavin.com/2011/03/12/making-crash-bandicoot-gool-part-9/
+[GOAL]: https://all-things-andy-gavin.com/goal-test/
+[DC]: https://con.racket-lang.org/2013/
 
 ## Deciding what belongs in one machine
 
